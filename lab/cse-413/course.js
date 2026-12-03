@@ -36,6 +36,8 @@ window.LAB_COURSES["cse-413"] = {
     { slug: "water-filling-barrier", unit: "Constrained", lecture: "W7", title: "Water-filling ve barrier method", min: 55, sections: 12, status: "open",
       desc: "W7’nin işlendiği teyit edilmedi; ikinci tur. Water-filling'i KKT ile çözmek ve ν üzerinde bisection, logarithmic barrier, central path ve duality gap m/t, barrier method, Phase I.", tags: ["Kapsam teyidi", "Boyd §5, §11"] },
     { slug: "formula-sheet", unit: "Tekrar", lecture: "W1–W7", title: "Formül kartı ve karışık tekrar", min: 62, sections: 12, status: "open",
-      desc: "El yazısı A4 kâğıda haftalara göre ne yazılır: norm ve gradient, tableau kuralları, dual ve sensitivity, line search, Newton, KKT.", tags: ["Vize öncesi"] }
+      desc: "El yazısı A4 kâğıda haftalara göre ne yazılır: norm ve gradient, tableau kuralları, dual ve sensitivity, line search, Newton, KKT.", tags: ["Vize öncesi"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "W1–W14 · Final", title: "Finale hazırlık · modeli kur, çöz ve gerekçelendir", min: 64, sections: 11, status: "open",
+      desc: "KKT ve Adam hesabı yap, dal-sınırla paket seç ve maksimum akışı bir kesitle doğrula." }
   ]
 };

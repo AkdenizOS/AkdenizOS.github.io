@@ -6,8 +6,9 @@ Interactive course pages served at `akdenizos.org/lab/`. Plain static HTML: no b
 lab/
   index.html              list of courses
   assets/lab.css          lab components on top of assets/css/tokens.css
-  assets/lab.js           TOC, progress, focus mode, pomodoro, quiz, stepper, array/code views
-  <course>/index.html     course page (cards come from course.js)
+  assets/lab.js           course navigation, progress, quizzes, stepper, array/code views
+  assets/catalog.css      Lab directory layout
+  <course>/index.html     redirect to the first core topic
   <course>/course.js      lesson list: slug, unit, lecture, title, minutes, description, tags
   <course>/<slug>.html    one lesson
 ```
@@ -22,22 +23,30 @@ Every page carries a one-line script in `<head>`, right after the `lab.css` link
 
 In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, `--bad`, `--warn`, `--violet`, `--info`, `--hot` with `-bg` tints, and code blocks use `--code-bg`. Text on an `--accent`, `--blue-600`, `--ok` or `--bad` fill uses `var(--fg-on-accent)` (white in light, dark in dark mode, because those fills turn pastel). A colour with no token takes `light-dark(<light>, <dark pastel>)`. Canvas drawings cannot use `var()`: read tokens with `getComputedStyle(…).getPropertyValue("--token")` or keep a light/dark colour set, and redraw on `document.addEventListener("lab:theme", draw)`, which `lab.js` fires when the theme changes.
 
-## Study features (all in `assets/lab.js`, no per-lesson code)
+## Lesson navigation and study features
 
-They follow the learning-science findings that hold for students with ADHD too: retrieval practice, successive relearning, interleaving.
+Each course opens on its first core topic. The desktop sidebar and mobile topic disclosure list the topics in course.js order, including the final review. The selected topic is marked with aria-current.
 
-- **Önce dene (retrieval first):** each unfinished section opens with its first quiz and the explanation stays blurred until the quiz is answered or skipped. Toggle in the lesson sidebar.
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
 - **Karışık test (mixed test):** 10 random quizzes fetched from every open lesson. `practice.html?mode=mixed`. Needs a web server (fetch), not `file://`.
-- **Sadece başla (just start):** a 2-minute timer with an if-then plan, then an offer to start the 25-minute focus timer. `?start=1` on a lesson URL opens it.
-- **Kaldığın yer and Kendini dene özeti:** a banner jumps back to the first unfinished section; a table at the end of the page counts answered and first-try-correct quizzes per section.
+- **Kendini dene özeti:** a table at the end of the page counts answered and first-try-correct quizzes per section.
 - **Past exam boxes:** `<div class="box box--exam" data-exam="<id>">` marks a past exam question placed in the section that teaches what it needs, with hints and a worked solution.
 
 ## Writing a lesson
 
-Copy `cse-301/asymptotics.html` and keep its head, navbar, TOC aside, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
+Copy `cse-301/asymptotics.html` and keep its head, navbar, course topic sidebar, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
 
-Language: Turkish prose, English technical terms kept as they are (divide and conquer, loop invariant, pivot…). The exam is in English, so give the English name the first time a term appears.
+### Teaching and visual style
+
+- Open with one concrete question the student can try on a small input. Show the input and give them a moment to predict what happens. Introduce the general idea once they can point to it in the example.
+- Write in plain Turkish with short, direct sentences. Introduce the English exam term alongside its Turkish explanation the first time it matters. Use the same vocabulary throughout. Put formal notation next to the concrete values it describes.
+- Carry one small example across the lesson. At each step show what the algorithm reads, changes or leaves in place, and why that change is valid. Add a second input only when it exposes a boundary or misconception. Move from the worked example to the correctness argument and cost.
+- Keep the opening short and make the explanation complete. Show how the rule follows from the problem, name the assumption that makes it work, and explain why a plausible alternative fails. For calculations, derive the expression from the example, give the meaning and units of each term, and interpret the result. For a proof, connect each claim to the corresponding decision in the example. A student should be able to solve a changed input and explain the decision without memorizing the demonstration.
+- Give each screen one task. Show the current graph, table or sequence and highlight only the information used in that step. Use the shared lab components and theme tokens, label changes in text as well as by color, and provide a readable fallback. A short working trace helps more than a decorative diagram.
+- Put a prediction or self-check where it helps the student reason. Explain each answer in terms of the example. Give each verified Akdeniz question a `box--exam` and `data-exam`. Use a sentence to connect the worked example to the exam task. Show the relevant question from the original paper directly in a readable figure with its year and number. Link the full paper when a public source is available. Give the image alternative text and restate the task in HTML. Credit practice sources and label authored questions accurately. Put the hint and worked solution behind separate disclosure controls.
+- Check that all named algorithm steps appear in the worked trace, that every numeric result can be reproduced, and that counterexamples obey the stated assumptions. A final self-check should ask the student to apply the method to a fresh small input.
+
+Put all inputs needed for a quiz inside the quiz so it can be reused on the practice page. Keep automatic quizzes in a different section from an original exam image so students can read the paper immediately. Give each image a `figure` with a caption that identifies the source. Keep the image within the content column and let students open it at full size.
 
 ### Sections
 

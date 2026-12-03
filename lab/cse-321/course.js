@@ -36,6 +36,8 @@ window.LAB_COURSES["cse-321"] = {
     { slug: "multiple-regression", unit: "Model kurma", lecture: "W12–W13", title: "Multiple regression ve diagnostics", min: 64, sections: 12, status: "open",
       desc: "Tek β için t test, R², adjusted R² ve global F test, interaction ve quadratic terim, model karşılaştırma ve residual analizi.", tags: ["McClave Ch.12"] },
     { slug: "nonparametric", unit: "Model kurma", lecture: "W14", title: "Nonparametric yöntemler: sign, Wilcoxon, Kruskal–Wallis", min: 62, sections: 12, status: "open",
-      desc: "Sign test, Wilcoxon rank-sum ve signed-rank test, large-sample yaklaşımlar ve SciPy çıktısı, Kruskal–Wallis, Spearman.", tags: ["Walpole Ch.16"] }
+      desc: "Sign test, Wilcoxon rank-sum ve signed-rank test, large-sample yaklaşımlar ve SciPy çıktısı, Kruskal–Wallis, Spearman.", tags: ["Walpole Ch.16"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "Final", title: "Final çalışma dersi", min: 64, sections: 11, status: "open",
+      desc: "Doğru testi seç, varsayımları denetle, güven aralığını ve çıkarımı yorumla." }
   ]
 };

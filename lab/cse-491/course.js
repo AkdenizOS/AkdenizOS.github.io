@@ -26,6 +26,8 @@ window.LAB_COURSES["cse-491"] = {
     { slug: "build-and-test", unit: "Tasarım ve geliştirme", lecture: "Weeks 9–13", title: "Repository, geliştirme ve test", min: 57, sections: 12, status: "open",
       desc: "Grup repository'si, branching ve pull request, running skeleton ve CI, why yazan commit'ler, integration ve success criteria'ya karşı test.", tags: [] },
     { slug: "final-and-demo", unit: "Final", lecture: "Weeks 14–15", title: "Final report, demo ve defence", min: 59, sections: 12, status: "open",
-      desc: "Final report'un iskeleti, sonuçları success criteria'ya karşı ölçmek, repository'nin son hali, README, demo ve defence soruları.", tags: ["%40"] }
+      desc: "Final report'un iskeleti, sonuçları success criteria'ya karşı ölçmek, repository'nin son hali, README, demo ve defence soruları.", tags: ["%40"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "Final", title: "Final teslimi ve demo provası", min: 48, sections: 9, status: "open",
+      desc: "Gereksinimi kanıtla, prototip demosunu prova et ve rapordaki iddiaları kontrol et." }
   ]
 };

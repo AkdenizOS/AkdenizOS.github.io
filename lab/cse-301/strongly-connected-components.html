@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 Ders 10. Yönlü grafta güçlü bağlı bileşenleri Kosaraju algoritmasıyla adım adım bul." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Güçlü bağlı bileşenler · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .scc-svg { display: block; width: 100%; max-width: 620px; height: auto; margin: 0 auto; overflow: visible; }
+    .scc-svg .edge { stroke: var(--fg-muted); stroke-width: 1.8; }
+    .scc-svg .edge.current { stroke: var(--accent); stroke-width: 3; }
+    .scc-svg marker { fill: var(--fg-muted); }
+    .scc-svg marker.current { fill: var(--accent); }
+    .scc-svg circle { fill: var(--bg-elevated); stroke: var(--border-strong); stroke-width: 1.8; }
+    .scc-svg circle.seen { fill: var(--blue-100); stroke: var(--blue-600); }
+    .scc-svg circle.active { stroke: var(--accent); stroke-width: 3; }
+    .scc-svg text { fill: var(--fg); text-anchor: middle; dominant-baseline: central; font: 700 18px 'JetBrains Mono', monospace; }
+    .scc-state { display: grid; gap: 4px; }
+    .scc-state p { margin: 0; }
+    .scc-chain { overflow-wrap: anywhere; font: 700 .88rem 'JetBrains Mono', monospace; }
+    .scc-order { margin-top: 8px; }
+    .lesson .katex-display { overflow-x: auto; overflow-y: hidden; }
+    .lesson-foot { flex-wrap: wrap; }
+    .lesson-foot .btn { white-space: normal; max-width: 100%; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana gezinme"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L10</span><span class="src">~39 dk · 8 bölüm</span></div>
+          <h1>Güçlü bağlı bileşenler</h1>
+          <p class="lead">Tek yönlü yollarla bağlı altı durak düşün. Hangi durakların arasında gidip dönebilirsin? Tahminini iki DFS turuyla sınayacaksın.</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="strongly-connected-components">
+
+<section class="lsec" id="mutual-reachability" data-min="4">
+  <h2>Gittiğin yerden dönebilir misin?</h2>
+  <div class="box box--example"><span class="box__label">Altı durak, yedi tek yönlü yol</span>
+    <p class="scc-chain">A → C → B → A<br />B → D<br />D ↔ E<br />E → F</p>
+    <p>Her ok bir yolu, çift ok iki ayrı yolu gösterir. A'dan F'ye nasıl gidersin? F'den A'ya dönmenin bir yolu var mı? Sonra A, B ve C arasındaki yolları dene.</p>
+  </div>
+  <details class="reveal"><summary>Grupları göster</summary><div>
+    <p>A → C → B döngüsünü B → A kapatır. A, B ve C birbirine ulaşabilir. B → D yoluyla D ve E'ye, oradan da F'ye gidilir. D ve E arasında dönüş var. D veya E'den A, B, C'ye dönüş yok. F'den çıkan ok da yok. Gruplar {A, B, C}, {D, E} ve {F}.</p>
+  </div></details>
+  <div class="box box--rule"><span class="box__label">Güçlü bağlı bileşen (strongly connected component, SCC)</span>
+    <p>Bir gruptaki her düğüm diğerine yönlü bir yolla ulaşabiliyorsa ve gruba bu özelliği koruyarak başka düğüm eklenemiyorsa grup bir SCC'dir. Her düğüm tam bir SCC'ye aittir. Bir düğüm kendisine sıfır kenarlı yolla ulaşır, dolayısıyla {F} de bir SCC'dir. [<a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture10-slides.pdf#page=35">Stanford CS 161, L10 · Slaytlar</a>]</p>
+  </div>
+  <div class="quiz" id="q-mutual-reachability"><p class="quiz__q">A'dan F'ye yol var, F'den A'ya yol yok. A ve F aynı SCC'de olabilir mi?</p>
+    <button class="quiz__opt">Evet, tek bir yönlü yol yeter.<span class="why">A'dan F'ye gidebilmek gidişi sağlar. SCC için F'den A'ya dönüş de gerekir.</span></button>
+    <button class="quiz__opt" data-correct>Hayır, her iki yönde de yol gerekir.<span class="why">F'den A'ya dönülemiyor. O yüzden A ve F ayrı bileşenlerde.</span></button>
+    <button class="quiz__opt">Evet, okları yok sayarsak duraklar bağlı.<span class="why">Okları yok saymak zayıf bağlılığı ölçer. Güçlü bağlılıkta yollar okları izler.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="condensation" data-min="4">
+  <h2>Her grubu tek bir kutuya indir</h2>
+  <p>{A, B, C}, {D, E} ve {F} kümelerine sırasıyla $X$, $Y$ ve $Z$ adını ver. Her kümeyi tek düğüm say. B → D kenarı $X\to Y$, E → F kenarı $Y\to Z$ olur.</p>
+  <div class="box box--example"><span class="box__label">Bileşen grafı (condensation graph)</span>
+    <p class="scc-chain">{A, B, C} → {D, E} → {F}</p>
+    <p>Grup içi okları kaldır. İki grup arasında aynı yönü gösteren birden fazla ok varsa tek ok çiz.</p>
+  </div>
+  <p>Bileşen grafı her zaman yönlü çevrimsiz graftır (directed acyclic graph, DAG). Birkaç grup bir yönlü çevrim oluştursaydı o çevrimi izleyerek bu grupların her birinden diğerlerine gidip dönebilirdin. O zaman çevrimdeki grupların tamamı tek SCC olurdu. [<a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture10-slides.pdf#page=83">Stanford CS 161, L10 · Bileşen grafı</a>]</p>
+  <div class="quiz" id="q-condensation"><p class="quiz__q">Bu bileşen grafında $X$'e giren, $Z$'den çıkan ok var mı?</p>
+    <button class="quiz__opt">İkisi de var.<span class="why">Kalan oklar $X\to Y$ ve $Y\to Z$. Grubun kendi içindeki okları kaldırdık.</span></button>
+    <button class="quiz__opt">Yalnızca $X$'e giren ok var.<span class="why">B → D, $X$'ten $Y$'ye çıkar. $X$'e giren bir gruplar arası kenar yok.</span></button>
+    <button class="quiz__opt" data-correct>İkisi de yok.<span class="why">$X$ kaynak bileşen (source), $Z$ çıkışı olmayan bileşen (sink).</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="finish-order" data-min="5">
+  <h2>Birinci turda bitiş sırasını yaz</h2>
+  <p>Kosaraju algoritmasının ilk turunda <strong>asıl grafı</strong> derinlik öncelikli aramayla (depth-first search, DFS) dolaş. Dış döngüde kök adaylarını, her DFS çağrısında da çıkan komşuları alfabetik sırayla dene. Ziyaret edilmiş düğümleri atla.</p>
+  <p>Bir düğümden çıkan bütün kenarları ve bu kenarlardan başlattığın çağrıları bitirdiğinde düğümü listenin sonuna ekle. İlerlemeden önce ilk kimin biteceğini tahmin et.</p>
+  <div id="finish-stepper"></div>
+  <details class="reveal"><summary>Birinci turun yazılı izi</summary><div>
+    <ol>
+      <li>A → C → B. B → A kenarında A zaten ziyaret edilmiş. B → D → E ile devam et.</li>
+      <li>E → D kenarında D'yi atla. E → F ile F'ye git. F'den çıkış olmadığı için önce F biter.</li>
+      <li>Çağrılar başladıkları yere dönerken bitiş listesine sırayla E, D, B, C ve A eklenir. Geriye ziyaret edilmemiş kök adayı kalmaz.</li>
+    </ol>
+    <p>Bitiş listesi (erkenden geçe) <b>F, E, D, B, C, A</b>. Bu örnekte sayaç yalnızca bitişte artar. $f(F)=1$, $f(E)=2$, $f(D)=3$, $f(B)=4$, $f(C)=5$ ve $f(A)=6$.</p>
+  </div></details>
+  <div class="quiz" id="q-first-finish"><p class="quiz__q">Asıl grafta DFS A'dan başlarsa ilk biten düğüm hangisi?</p>
+    <button class="quiz__opt">A<span class="why">A ilk keşfedilir. A'nın çağrısı, başlattığı bütün çağrılardan sonra biter.</span></button>
+    <button class="quiz__opt" data-correct>F<span class="why">DFS F'ye ulaştığında oradan çıkan bir kenar bulamaz. F ilk biter.</span></button>
+    <button class="quiz__opt">D<span class="why">D, E üzerinden F'nin çağrısının bitmesini bekler.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="transpose" data-min="4">
+  <h2>Her oku ters çevir</h2>
+  <p>Asıl graf $G$ iken bütün okları ters çevirdiğinde transpoz grafı (transpose graph) $G^{T}$ elde edersin. Düğümler aynı kalır. Örneğin B → D kenarı D → B olur. D ↔ E görünüşte aynı kalır, çünkü bu çiftte zaten her iki yön vardı.</p>
+  <div class="box box--example"><span class="box__label">Aynı duraklar, ters yönler</span>
+    <p class="scc-chain">A → B → C → A<br />D → B<br />D ↔ E<br />F → E</p>
+  </div>
+  <p>Asıl grafta bir gidiş ve bir dönüş yolu varsa, ikisini de ters çevirince yine bir gidiş ve bir dönüş vardır. Bu yüzden $G$ ve $G^{T}$ aynı SCC'lere sahiptir. Aralarındaki oklar yön değiştirir.</p>
+  <div class="quiz" id="q-transpose"><p class="quiz__q">Asıl graftaki üç bileşenin transpoz graftaki sırası nasıl görünür?</p>
+    <button class="quiz__opt">$X\to Y\to Z$<span class="why">Bu, asıl graftaki yön. B → D ve E → F ters döner.</span></button>
+    <button class="quiz__opt" data-correct>$X\leftarrow Y\leftarrow Z$<span class="why">D → B kenarı $Y$'den $X$'e, F → E kenarı $Z$'den $Y$'ye gider.</span></button>
+    <button class="quiz__opt">Üç bileşen birleşir.<span class="why">Okları ters çevirmek, her iki yönde de yol bulunan düğüm çiftlerini değiştirmez.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="second-pass" data-min="5">
+  <h2>İkinci turda her yeni ağaç bir bileşen verir</h2>
+  <p>İlk turun ziyaret işaretlerini temizle. İkinci DFS'yi <strong>transpoz grafta</strong>, en geç bitenden en erken bitene doğru başlat. Bu örnekte kök adayları <b>A, C, B, D, E, F</b>. Zaten ziyaret edilen bir düğümden yeni bir ağaç başlatma.</p>
+  <div id="component-stepper"></div>
+  <details class="reveal"><summary>İkinci turun yazılı izi</summary><div>
+    <ol>
+      <li>A'dan A → B → C yolunu izle. C → A kenarında A ziyaret edilmiş. İlk ağaç {A, B, C}.</li>
+      <li>Kök sırasında C ve B işaretli. D'den başla. D → B kenarı işaretli B'ye gider. D → E üzerinden E'yi ekle. İkinci ağaç {D, E}.</li>
+      <li>E zaten işaretli. F'den başla. F → E kenarı işaretli E'ye gider. Üçüncü ağaç {F}.</li>
+    </ol>
+  </div></details>
+  <p>İki turun sırası ve her turun kullandığı graf birlikte çalışır. Bu uygulama asıl grafta bitişleri kaydeder ve transpoz grafta bileşenleri ayırır. [<a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture10-slides.pdf#page=103">Stanford CS 161, L10 · Kosaraju adımları</a>]</p>
+  <div class="quiz" id="q-second-pass"><p class="quiz__q">İkinci turda D → B kenarını görünce niçin B'yi D'nin ağacına eklemeyiz?</p>
+    <button class="quiz__opt" data-correct>B, A'nın ağacına eklenirken ziyaret edildi.<span class="why">İkinci turdaki işaretler ağaçlar arasında korunur. D → B kenarını okuruz ve B'yi atlarız.</span></button>
+    <button class="quiz__opt">D → B kenarı transpoz grafta yoktur.<span class="why">D → B, asıl graftaki B → D'nin tersidir.</span></button>
+    <button class="quiz__opt">Bir DFS çağrısı tek düğüm ekleyebilir.<span class="why">D'den başlayan çağrı E'yi de keşfeder ve aynı ağaca ekler.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="correctness" data-min="8">
+  <h2>Bileşenler niçin karışmaz?</h2>
+  <p>Örnekte A'dan başlayan ikinci tur $X$'in dışına çıkamaz. Transpoz grafta $X$'ten çıkış oku yoktur. Daha sonra $Y$'den $X$'e geçiş vardır, ama $X$'i çoktan işaretledik. Algoritma her graf için buna benzer bir sırayı bitişlerden çıkarır.</p>
+  <div class="box box--rule"><span class="box__label">Bir bileşenin en geç biten düğümüne bak</span>
+    <p>$F(C)=\max_{v\in C} f(v)$, asıl graftaki ilk DFS turunda $C$ bileşeninin son bitişidir. Örnekte $F(X)=6$, $F(Y)=3$ ve $F(Z)=1$. Asıl bileşen grafında $P\to Q$ oku varsa $F(P)&gt;F(Q)$:</p>
+    <ul>
+      <li><b>DFS önce $P$'ye girerse</b> girdiği düğüm hem $P$'nin tamamına hem de ok üzerinden $Q$'nun tamamına ulaşır. İlk giriş düğümünün çağrısı, $Q$'daki bütün çağrılardan sonra biter.</li>
+      <li><b>DFS önce $Q$'ya girerse</b> $Q$'nun tamamını gezer. $Q$'dan $P$'ye yol olsaydı bileşenler bir çevrim oluştururdu. O yüzden $Q$ biter, $P$'ye ancak daha sonra girilir.</li>
+    </ul>
+  </div>
+  <p>Şimdi ikinci turda işaretsiz ilk düğümü seç. Onun bileşeni, kalan bileşenler arasında en büyük $F$ değerine sahiptir. Transpoz grafta bu bileşenden çıkan her dış ok, asıl grafta o bileşene giriyordu. Dolayısıyla ok daha büyük $F$ değerine sahip, işaretlenmiş bir bileşene gider. DFS bu oklarla yeni düğüm ekleyemez. Öte yandan ters yönlü iç yollarla kendi bileşeninin tüm düğümlerine ulaşır. Böylece her yeni ağaç tam bir SCC işler ve aynı akıl yürütme kalan bileşenler için de geçerli olur. [<a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture10-slides.pdf#page=96">Stanford CS 161, L10 · Doğruluk kanıtı</a>]</p>
+  <div class="box box--example"><span class="box__label">İki karar da neyi önlüyor?</span>
+    <p>Üç bileşeni $X\to Y\to Z$ olarak çiz. İlk turdan $F(X)&gt;F(Y)&gt;F(Z)$ geliyor. İkinci turu asıl grafta yine $X$’ten başlatırsan DFS $Y$ ve $Z$’ye de ulaşır. Üç grubu aynı ağaca yazmış olursun.</p>
+    <p>Okları çevirip sıralamayı yok sayarsan da hata çıkabilir. Ters grafta önce $Z$’yi seçtiğini düşün. $Z\to Y\to X$ yolunu izleyip üç gruba da ulaşırsın. Bu kez grupları birleştiren hata yanlış başlangıçtan gelir.</p>
+    <p>İkisini birlikte uygula. Önce $X$ işaretlenir. $Y$’nin $X$’e doğru giden oku hâlâ var ama karşısındaki düğümler işaretli. Her yeni DFS ağacını sınırlandıran şey, ters yöndeki dış okların daha önce tamamlanan gruplara gitmesidir.</p>
+  </div>
+  <div class="quiz" id="q-correctness"><p class="quiz__q">Asıl bileşen grafında $P\to Q$ varsa ikinci turdaki sıraya ne garanti edilir?</p>
+    <button class="quiz__opt">$P$'deki her düğümün bitişi $Q$'daki her düğümün bitişinden sonra gelir.<span class="why">Kanıt bileşenlerin en geç biten düğümlerini karşılaştırır. Tek tek düğümler için bu daha güçlü sıralama garanti edilmez.</span></button>
+    <button class="quiz__opt">$Q$, $P$'den önce işlenir.<span class="why">$F(P)&gt;F(Q)$ olduğu için ikinci turda $P$ önce işlenir. Transpoz grafta $Q\to P$ oku daha önce işaretlenen bileşene gider.</span></button>
+    <button class="quiz__opt" data-correct>$P$, $Q$'dan önce işlenir.<span class="why">$P$'nin en geç biten düğümü, $Q$'nun bütün düğümlerinden önce kök adayı olur.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="cost" data-min="4">
+  <h2>İki tur için kaç işlem gerekir?</h2>
+  <p>Komşuluk listelerinde $n$ düğüm ve $m$ kenar olsun. Örnekte $n=6$ ve $m=7$.</p>
+  <ol>
+    <li>İlk DFS bütün düğümleri ve çıkan kenar listelerini tarar. Her biten düğümü sona eklemek dahil süre $O(n+m)$.</li>
+    <li>Ters graf için $n$ boş liste aç. Her $u\to v$ kenarı için $v$'nin yeni listesine $u$ ekle. Süre $O(n+m)$.</li>
+    <li>Bitiş listesini sondan başa oku. Sıralama algoritmasına gerek yok. İkinci DFS de $O(n+m)$ sürer.</li>
+  </ol>
+  <p>Toplam süre $\Theta(n+m)$. Ters grafı sakladığımız uygulama $\Theta(n+m)$ ek alan kullanır. Ziyaret işaretleri, bitiş listesi, bileşen bilgisi ve DFS çağrı yığını için $O(n)$ alan yeter. [<a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture10-slides.pdf#page=103">Stanford CS 161, L10 · Çalışma süresi</a>]</p>
+  <div class="quiz" id="q-cost"><p class="quiz__q">Azalan bitiş sırasını ek sıralama yapmadan nasıl elde edersin?</p>
+    <button class="quiz__opt" data-correct>Düğümleri bitince listenin sonuna ekler, ikinci turda listeyi sondan okurum.<span class="why">Kayıt ve sondan başa okuma toplam $O(n)$ iş yapar.</span></button>
+    <button class="quiz__opt">Harf sıralamasını ters çeviririm.<span class="why">Harf sırası bitişi belirlemez. Örnekte en geç biten düğüm F değil, A.</span></button>
+    <button class="quiz__opt">Her DFS bitişinden sonra listenin başına bir dizi eklemesi yaparım.<span class="why">Dizi başına ekleme mevcut elemanları kaydırır. Bu seçim toplam $O(n^2)$ iş çıkarabilir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="check" data-min="5">
+  <h2>Son kontrol</h2>
+  <div class="box box--example"><span class="box__label">Örnek · Stanford CS 161 L10 kavram kontrolünden uyarlama</span>
+    <p>Dersin altı duraklı grafında bütün durakları tek bir SCC yapmak için en az kaç yönlü kenar eklemelisin? Eklediğin kenarı yaz.</p>
+    <details class="hint"><summary>İpucu</summary><div><p>Üç bileşenli zincire bak. Hangi bileşenden yola çıkamıyorsun, hangi bileşene geri dönemiyorsun?</p></div></details>
+    <details class="reveal"><summary>Çözümü göster</summary><div>
+      <p>En az bir kenar gerekir. F'den bir başka durağa çıkış olmadığından graf şu anda üç SCC'ye ayrılıyor. F → A eklenirse zincir $X\to Y\to Z\to X$ çevrimine dönüşür. Her bileşen içinde gidip dönülebildiğinden artık her duraktan her durağa yönlü yol vardır. Bir kenar yeter.</p>
+    </div></details>
+    <p class="src"><a href="https://stanford-cs161.github.io/winter2025-bank/scc.pdf">Stanford CS 161 · L10 çözümlü kavram kontrolü, §1 ikinci soru</a></p>
+  </div>
+  <div class="box box--example"><span class="box__label">Örnek · Özgün kâğıt alıştırması</span>
+    <p>Yeni grafın kenarları <b>P ↔ Q, P → R, R → S, S → R</b>. İlk turda kök adayları ve komşular alfabetik sırada. Önce bitiş listesini yaz, sonra kenarları ters çevirip ikinci turun ağaçlarını çıkar.</p>
+    <details class="hint"><summary>İpucu</summary><div><p>P'nin önce Q komşusuna gittiğini unutma. Q, P'yi ziyaret edilmiş bulduğunda hangi düğüm biter?</p></div></details>
+    <details class="reveal"><summary>Çözümü göster</summary><div>
+      <p>İlk tur P → Q ile başlar. Q → P'de P işaretli, bu yüzden Q biter. P → R → S izlenir. S → R'de R işaretli. Ardından S, R ve P biter. Bitiş listesi <b>Q, S, R, P</b>, ikinci tur sırası <b>P, R, S, Q</b>.</p>
+      <p>Ters grafta P ↔ Q ve R ↔ S ilişkileri durur. P → R kenarı R → P olur. P'den {P, Q} ağacı çıkar. R'den {R, S} ağacı çıkar. R → P kenarı P işaretli olduğu için atlanır.</p>
+    </div></details>
+  </div>
+  <div class="quiz" id="q-final-scc"><p class="quiz__q">P ↔ Q, P → R, R ↔ S grafında azalan bitiş sırası ve ikinci turun ağaçları hangisi?</p>
+    <button class="quiz__opt">Q, S, R, P sırası. İki ağaç {P, Q} ve {R, S}.<span class="why">Gruplar doğru. Bu, bitiş listesinin erkenden geçe yazılışı. İkinci tur için listeyi sondan başa oku.</span></button>
+    <button class="quiz__opt" data-correct>P, R, S, Q sırası. İki ağaç {P, Q} ve {R, S}.<span class="why">P'den Q keşfedilir. R ikinci ağacı açar, R → P kenarında P'yi atlar ve S'yi keşfeder.</span></button>
+    <button class="quiz__opt">P, R, S, Q sırası. Tek ağaç {P, Q, R, S}.<span class="why">Sıra doğru. İkinci tur ters graftadır, bu yüzden P → R artık R → P'dir.</span></button>
+  </div>
+</section>
+
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(function () {
+  "use strict";
+  const vertices = ["A", "B", "C", "D", "E", "F"];
+  const edges = ["AC", "BA", "BD", "CB", "DE", "ED", "EF"];
+  const reversed = edges.map(([from, to]) => to + from);
+  const positions = { A: [32, 104], B: [173, 104], C: [102, 31], D: [264, 104], E: [365, 104], F: [464, 104] };
+
+  function adjacency(edgeList) {
+    const lists = Object.fromEntries(vertices.map((vertex) => [vertex, []]));
+    edgeList.forEach(([from, to]) => lists[from].push(to));
+    Object.values(lists).forEach((neighbors) => neighbors.sort());
+    return lists;
+  }
+
+  function traceDfs(lists, roots, collectComponents) {
+    const seen = new Set();
+    const stack = [];
+    const finished = [];
+    const components = [];
+    const frames = [];
+    let component = [];
+    let rootIndex = null;
+
+    function record(caption, edge = "") {
+      frames.push({
+        seen: new Set(seen),
+        stack: stack.slice(),
+        finished: finished.slice(),
+        components: components.slice(),
+        component: component.slice(),
+        rootIndex,
+        edge,
+        caption
+      });
+    }
+
+    function visit(vertex) {
+      seen.add(vertex);
+      stack.push(vertex);
+      if (collectComponents) component.push(vertex);
+      record(collectComponents ? "<b>" + vertex + "</b> keşfedildi ve bu ağaca eklendi." : "<b>" + vertex + "</b> keşfedildi.");
+      for (const next of lists[vertex]) {
+        if (seen.has(next)) {
+          record(vertex + " → " + next + " kenarını oku. " + next + " işaretli, kenarı izlemeden devam et.", vertex + next);
+        } else {
+          record(vertex + " → " + next + " kenarını oku. " + next + " işaretsiz, DFS'yi oradan sürdür.", vertex + next);
+          visit(next);
+        }
+      }
+      stack.pop();
+      if (collectComponents) {
+        record("<b>" + vertex + "</b> düğümünden çıkan kenarlar işlendi. DFS çağrısı bitti.");
+      } else {
+        finished.push(vertex);
+        record("<b>" + vertex + "</b> düğümünün çağrısı bitti. Listeye <b>" + finished.length + ".</b> sırada ekle.");
+      }
+    }
+
+    record(collectComponents
+      ? "Ters graf hazır. Ziyaret işaretlerini temizle. Kök adaylarını en geç bitenden başlayarak dene."
+      : "Asıl graf hazır. Bütün düğümler işaretsiz. Kök adaylarını alfabetik sırayla dene.");
+
+    roots.forEach((root, index) => {
+      rootIndex = index;
+      if (seen.has(root)) {
+        if (collectComponents) record(root + " kök adayı zaten işaretli. Yeni ağaç açmadan ilerle.");
+        return;
+      }
+
+      record("Kök adayı <b>" + root + "</b> işaretsiz. Buradan yeni bir DFS ağacı başlat.");
+      visit(root);
+      if (collectComponents) {
+        const members = component.join(", ");
+        components.push("{" + members + "}");
+        component = [];
+        record(root + " köklü ağaç bitti. <b>{" + members + "}</b> bileşenini kaydet.");
+      }
+    });
+
+    rootIndex = null;
+    record(collectComponents
+      ? "Bütün kök adayları denendi. Bulunan ağaçların her biri bir SCC."
+      : "A'dan başlayan DFS bütün düğümleri işaretledi. Başka ağaç açılmadı. İkinci tur için bitiş listesini sondan oku.");
+    return { frames, finished };
+  }
+
+  function graphSvg(frame, edgeList, markerId, label) {
+    const lines = edgeList.map((edge) => {
+      const [from, to] = edge;
+      const [fromX, fromY] = positions[from];
+      const [toX, toY] = positions[to];
+      const length = Math.hypot(toX - fromX, toY - fromY);
+      const dx = (toX - fromX) / length;
+      const dy = (toY - fromY) / length;
+      const offset = edgeList.includes(to + from) ? 7 : 0;
+      const current = edge === frame.edge;
+      return '<line class="edge' + (current ? ' current' : '') + '"'
+        + ' x1="' + (fromX + dx * 17 - dy * offset) + '" y1="' + (fromY + dy * 17 + dx * offset) + '"'
+        + ' x2="' + (toX - dx * 19 - dy * offset) + '" y2="' + (toY - dy * 19 + dx * offset) + '"'
+        + ' marker-end="url(#' + markerId + (current ? '-current' : '') + ')" />';
+    }).join("");
+    const nodes = vertices.map((vertex) => {
+      const [x, y] = positions[vertex];
+      const classes = [frame.seen.has(vertex) ? "seen" : "", frame.stack.at(-1) === vertex ? "active" : ""].join(" ");
+      return '<circle class="' + classes + '" cx="' + x + '" cy="' + y + '" r="17" />'
+        + '<text x="' + x + '" y="' + y + '">' + vertex + '</text>';
+    }).join("");
+    return '<svg class="scc-svg" viewBox="0 0 498 133" role="img" aria-label="' + label + '">'
+      + '<defs><marker id="' + markerId + '" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" /></marker>'
+      + '<marker id="' + markerId + '-current" class="current" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" /></marker></defs>'
+      + lines + nodes + '</svg>';
+  }
+
+  function renderState(frame) {
+    return '<p><strong>Çağrı yığını</strong> ' + (frame.stack.join(" → ") || "boş") + '</p>'
+      + '<p><strong>Ziyaret edilenler</strong> ' + ([...frame.seen].join(", ") || "yok") + '</p>';
+  }
+
+  const first = traceDfs(adjacency(edges), vertices, false);
+  const roots = first.finished.slice().reverse();
+  const second = traceDfs(adjacency(reversed), roots, true);
+
+  Lab.stepper(document.getElementById("finish-stepper"), {
+    title: "1. DFS turu · Asıl graf",
+    interval: 1100,
+    frames: first.frames,
+    render(frame, _, stage) {
+      stage.innerHTML = graphSvg(frame, edges, "scc-arrow", "Asıl graf. A → C → B → A; B → D; D ↔ E; E → F.")
+        + '<div class="scc-state">' + renderState(frame)
+        + '<p><strong>Bitiş listesi</strong> ' + (frame.finished.join(", ") || "boş") + '</p></div>'
+        + (frame.finished.length ? Lab.arrayView(frame.finished, { base: 1 }) : "");
+    }
+  });
+
+  Lab.stepper(document.getElementById("component-stepper"), {
+    title: "2. DFS turu · Transpoz graf",
+    interval: 1100,
+    frames: second.frames,
+    render(frame, _, stage) {
+      stage.innerHTML = graphSvg(frame, reversed, "scc-transpose-arrow", "Transpoz graf. A → B → C → A; D → B; D ↔ E; F → E.")
+        + '<div class="scc-state">' + renderState(frame)
+        + '<p><strong>Açık ağaç</strong> ' + (frame.component.join(", ") || "yok") + '</p>'
+        + '<p><strong>Tamamlanan bileşenler</strong> ' + (frame.components.join(" · ") || "yok") + '</p></div>'
+        + '<div class="scc-order"><strong>Kök adayları</strong>'
+        + Lab.arrayView(roots, { hideIndex: true, pointers: { sıra: frame.rootIndex } }) + '</div>';
+    }
+  });
+})();
+</script>
+</body>
+</html>

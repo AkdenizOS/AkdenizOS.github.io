@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 L16 · Ford–Fulkerson ile artıran yol bul, akışı güncelle ve sonucu minimum kesitle doğrula." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Maksimum akış ve Ford–Fulkerson · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .max-flow-state table { margin: 0; }
+    .max-flow-state tr.active-edge > * { background: var(--blue-100); }
+    .max-flow-state th:first-child { white-space: nowrap; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana menü"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L16</span><span class="src">~37 dk · 8 bölüm</span></div>
+          <h1>Maksimum akış ve Ford–Fulkerson</h1>
+          <p class="lead">$S$'den $T$'ye en çok kaç birim gönderebilirsin?</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="max-flow">
+
+<section class="lsec" id="capacity" data-min="4">
+  <h2>Bir ağdan kaç birim geçer?</h2>
+  <div class="quiz" id="q-max-flow-capacity">
+    <p class="quiz__q">Kaynak $S$, hedef $T$. Oklar ve kapasiteleri $S\to A$ (2), $S\to B$ (3), $A\to B$ (2), $A\to T$ (2), $B\to T$ (2).<br />
+      Her ara düğümde giren ve çıkan miktar eşitse $T$'ye en fazla kaç birim ulaşır?</p>
+    <button class="quiz__opt">5<span class="why">$S$'den 5 birim çıkabilecek kapasite var ama $T$'ye giren iki okun toplam kapasitesi 4.</span></button>
+    <button class="quiz__opt">2<span class="why">Tek yol 2 birim taşıyabilir. İki ayrı yol aynı anda kullanılabilir.</span></button>
+    <button class="quiz__opt" data-correct>4<span class="why">$S\to A\to T$ ve $S\to B\to T$ üzerinden 2'şer birim gönder. $T$'ye giriş kapasitesi toplam 4.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="conservation" data-min="4">
+  <h2>Akışın geçerli olduğunu göster</h2>
+  <p>Yönlü bir <strong>akış ağında</strong> (flow network) $c(u,v)$ kenar kapasitesi, $f(u,v)$ ise o kenardaki akıştır. Geçerli bir akış (feasible flow) iki koşulu sağlar.</p>
+  <div class="box box--rule"><span class="box__label">Kapasite ve akış korunumu</span>
+    <ul>
+      <li><strong>Kapasite.</strong> Her $u\to v$ için $0\le f(u,v)\le c(u,v)$. Örnekte $S\to B$ en fazla 3 taşır.</li>
+      <li><strong>Akış korunumu</strong> (flow conservation). Kaynak ve hedef dışındaki her düğümde giren toplam akış çıkan toplam akışa eşittir. Örnekte $A$'ya $S$'den 2 girerse, $A\to B$ ve $A\to T$ akışlarının toplamı 2 olmalıdır.</li>
+    </ul>
+  </div>
+  <p><strong>Akış değeri</strong> (flow value) $|f|$, kaynaktan çıkan net akıştır. Kaynağa giriş varsa çıkan toplamdan çıkar. Bu ağda $|f|=f(S,A)+f(S,B)$. Aynı değer hedefe giren net akıştır. <strong>Maksimum akış</strong> (maximum flow), bu değeri en büyük yapan geçerli akıştır.</p>
+  <div class="quiz" id="q-max-flow-conservation">
+    <p class="quiz__q">$S\to A$, $A\to B$ ve $B\to T$ kenarlarının kapasitesi 2. Bu kenarlarda 2 birim, diğer kenarlarda 0 birim akış var. Bu akış geçerli mi?</p>
+    <button class="quiz__opt" data-correct>Evet, akış değeri 2.<span class="why">Hem $A$ hem $B$ 2 birim alır ve 2 birim gönderir. Üç kenarın da kapasitesi 2.</span></button>
+    <button class="quiz__opt">Hayır, $B$'den çıkan 2 birimin $S$'den gelmesi gerekir.<span class="why">$B$, $A\to B$ üzerinden 2 birim alır. Korunum tüm girişlerin toplamıyla ilgilidir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="residual-network" data-min="4">
+  <h2>Kalan kapasiteyi ve geri alma payını bul</h2>
+  <p>İlk akışta $S\to A\to B\to T$ yolundan 2 birim gönderdik. $S\to A$ ve $B\to T$ dolu. Artık yalnızca asıl kenarların boş yerlerine bakarsan $S$'den $T$'ye yol bulamazsın. $A\to B$ üzerindeki 2 birimi geri alabilmek için kalan ağa bir ters ok ekleriz.</p>
+  <div class="box box--rule"><span class="box__label">Kalan ağ (residual network)</span>
+    <ul>
+      <li><strong>İleri $u\to v$.</strong> Kalan kapasite $c(u,v)-f(u,v)$. Bu kadar daha akış ekleyebilirsin.</li>
+      <li><strong>Ters $v\to u$.</strong> Kalan kapasite $f(u,v)$. Asıl $u\to v$ üzerindeki akıştan bu kadarını geri alabilirsin.</li>
+    </ul>
+    <p>Yalnızca pozitif kalan kapasiteli okları çiz. Örneğin $A\to B$ dolu olduğundan kalan ağda ileri oku görünmez. Ters $B\to A$ oku 2 birim geri alma payını gösterir. Asıl ağdaki $A\to B$ akışını azaltırız.</p>
+  </div>
+  <div class="quiz" id="q-max-flow-reverse">
+    <p class="quiz__q">$S\to B$ kapasitesi 3. Yalnız $S\to A\to B\to T$ yolundan 2 birim gönderildi. Kalan ağda $S\to B$ ve $B\to S$ için kapasiteler nedir?</p>
+    <button class="quiz__opt" data-correct>Sırasıyla 3 ve 0.<span class="why">Asıl $S\to B$ kullanılmadı. İleri yönde 3 birim boş yer var. Geri alınabilecek akış yok.</span></button>
+    <button class="quiz__opt">Sırasıyla 1 ve 2.<span class="why">$B$'ye gelen 2 birim $A\to B$ üzerinden geldi. Hesap seçilen kenarın üzerindeki akışa bağlıdır.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="augment" data-min="8">
+  <h2>Ford–Fulkerson · yol bul, darboğaz kadar artır</h2>
+  <ol>
+    <li>Tüm kenar akışlarını 0 yap. Kalan ağı hesapla.</li>
+    <li>Kalan ağda $S$'den $T$'ye bir <strong>artıran yol</strong> (augmenting path) bul. İzde derinlik öncelikli arama (DFS) kullanıyoruz.</li>
+    <li>Yoldaki en küçük kalan kapasiteyi, yani <strong>darboğazı</strong> (bottleneck) al. Bu miktarı ileri okların asıl akışlarına ekle, ters okların asıl akışlarından çıkar.</li>
+    <li>Kalan ağı güncelle ve yeniden ara. Artıran yol kalmadığında dur.</li>
+  </ol>
+  <p>Yolun her ara düğümünde bir adım içeri, bir adım dışarı gider. İki adımda da aynı miktarı uyguladığımız için korunum sürer. Darboğaz, her kenarın ekleme veya geri alma sınırını korur. Kaynaktan çıkan net akış, yolun ilk adımında darboğaz kadar artar.</p>
+  <div id="max-flow-stepper"></div>
+  <div class="box box--intuition"><span class="box__label">Bir akışı azaltırken toplam nasıl artıyor?</span>
+    <p>İlk turdan sonra A’nın aldığı 2 birim B’ye gidiyordu. İkinci turda B→A ters adımı, A’dan B’ye gönderdiğin bu 2 birimi geri alır. Artık A’ya gelen aynı 2 birim A→T üzerinden çıkar. A’daki giriş ve çıkış eşitliği korunur.</p>
+    <p>B’nin A’dan gelen 2 birimi silindi. Aynı turda S→B’den yeni 2 birim geldi. B→T’deki 2 birim değişmedi. S’den 2 fazla çıkıyor ve T’ye A üzerinden 2 fazla geliyor. Dolayısıyla tek bir kenarın akışı düşse de toplam değer 2 artıyor.</p>
+  </div>
+  <details class="reveal"><summary>İzin metin özeti</summary><div>
+    <ol>
+      <li>Başlangıçta bütün akışlar sıfır. S → A → B → T yolundaki kalan kapasiteler 2, 2, 2. Akışı bu üç kenarda 2 artır. Akış değeri 2 olur.</li>
+      <li>Yeni yol S → B → A → T. Kalan kapasiteler 3, 2, 2. S → B ve A → T akışına 2 ekle. Ters B → A adımı için A → B akışından 2 çıkar. Akış değeri 4 olur.</li>
+      <li>Son akışlar S → A 2/2, S → B 2/3, A → B 0/2, A → T 2/2, B → T 2/2. Kalan ağda S'den yalnız B'ye erişilir. T'ye yol kalmaz.</li>
+    </ol>
+  </div></details>
+  <div class="quiz" id="q-max-flow-bottleneck">
+    <p class="quiz__q">Artıran yol $S\to B\to A\to T$. Bu yoldaki kalan kapasiteler sırasıyla 3, 2, 2. Hangi oklar darboğazdır?</p>
+    <button class="quiz__opt">$S\to B$<span class="why">İleri $S\to B$ 3 birim taşır. Yolun diğer iki adımı 2 birimle sınırlı.</span></button>
+    <button class="quiz__opt" data-correct>$B\to A$ ve $A\to T$<span class="why">Ters $B\to A$ en fazla 2 birimi geri alabilir. İleri $A\to T$ en fazla 2 birim ekleyebilir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="min-cut" data-min="5">
+  <h2>Bir kesitle maksimumu kanıtla</h2>
+  <p>Bir <strong>$S$–$T$ kesiti</strong> (s–t cut) düğümleri ikiye ayırır. $S$ kaynak tarafında, $T$ hedef tarafındadır. Kesitin kapasitesi, asıl ağda kaynak tarafından hedef tarafına giden okların kapasiteleri toplamıdır.</p>
+  <p>Artıran yol kalmadığında kalan ağda $S$'den erişilenleri kaynak tarafına koy. Örneğimizde bunlar $\{S,B\}$, hedef tarafı ise $\{A,T\}$. Kesit kapasitesini $S\to A$ ve $B\to T$ verir. Toplam $2+2=4$. $A\to B$ oku hedef tarafından kaynak tarafına gider.</p>
+  <div class="box box--rule"><span class="box__label">Maksimum akış–minimum kesit teoremi (max-flow min-cut theorem)</span>
+    <p>Bir kesitte karşı tarafa geçen akıştan geri gelen akışı çıkarınca $|f|$ elde edilir. Ara düğümlerdeki giriş ve çıkışlar birbirini götürür. Bu nedenle her kesitin kapasitesi her geçerli akışa bir üst sınır koyar.</p>
+    <p>Erişilebilir düğümlerden oluşturduğumuz kesitte kaynak tarafından hedef tarafına pozitif kalan kapasite yoktur. Bu yüzden karşıya giden asıl kenarların hepsi doludur. Geri gelen asıl kenarlarda akış sıfırdır, çünkü pozitif akış bir ters ok açardı. Böylece $|f|$ bu kesitin kapasitesine eşit olur. Örnekte hem maksimum akış değeri hem minimum kesit kapasitesi 4'tür.</p>
+  </div>
+  <div class="quiz" id="q-max-flow-cut">
+    <p class="quiz__q">Kaynaktan yalnız $S\to A$ (kapasite 2) ve $S\to B$ (kapasite 3) çıkıyor. Kaynak tarafı $\{S\}$ olan kesitin kapasitesi kaçtır?</p>
+    <button class="quiz__opt">4<span class="why">4, kaynaktan çıkan akış. Kesit kapasitesinde akış miktarlarını değil, kapasiteleri toplarız.</span></button>
+    <button class="quiz__opt" data-correct>5<span class="why">Yalnız $S\to A$ ve $S\to B$ kesiti kaynak tarafından geçer. Kapasiteleri $2+3=5$.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="running-time" data-min="4">
+  <h2>Tamsayı kapasitede kaç tur sürer?</h2>
+  <p>$V$ düğüm, $E$ kenar sayısı ve $F$ maksimum akış değeri olsun. Kapasiteler tamsayıysa sıfırdan başlayınca kalan kapasiteler ve darboğazlar da tamsayı kalır. Her başarılı tur değeri en az 1 artırır. En çok $F$ başarılı tur ve bir son erişim kontrolü vardır. Örnekte değer $0\to 2\to 4$ olarak ilerler.</p>
+  <p>Komşuluk listeleriyle bir tur $O(V+E)$ sürer. Yalıtılmış düğümleri dışarıda tutup yalnız kenarlara bağlı düğümleri işlediğinde $V=O(E)$ ve $F\ge1$ için bilinen sınır $O(EF)$ olur. $F=0$ için tek yol araması yeterlidir. Bu süre, kapasite sayılarının yazım uzunluğuna göre sözde polinomdur (pseudopolynomial).</p>
+  <p><strong>Edmonds–Karp</strong>, artıran yolu BFS ile kenar sayısı en az olacak biçimde seçer ve $O(VE^2)$ sürer. Bu sınır akışın sayısal değerine bağlı değildir.</p>
+  <div class="quiz" id="q-max-flow-time">
+    <p class="quiz__q">Tamsayı kapasitede her başarılı tur akışı tam 1 mi artırır?</p>
+    <button class="quiz__opt">Evet.<span class="why">Bir turdaki artış yolun en küçük kalan kapasitesidir. Bu sayı 1'den büyük olabilir.</span></button>
+    <button class="quiz__opt" data-correct>Hayır, pozitif bir tamsayı kadar artırır.<span class="why">İzdeki iki yolun da darboğazı 2. Bu nedenle iki turda 4'e ulaşıldı.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="practice" data-min="4">
+  <h2>Bir kapasiteyi artırınca sonucu yeniden hesapla</h2>
+  <div class="box box--example"><span class="box__label">Özgün alıştırma</span>
+    <p>Aynı ağda yalnız $A\to T$ kapasitesini 2'den 3'e çıkar. Dört birimlik son akıştan devam et. Yeni bir artıran yol var mı? Varsa darboğazı bul. Ardından maksimumu bir kesitle göster.</p>
+    <details class="hint"><summary>İpucu</summary><div>$S\to B$ üzerinde 1 birim boşluk var. $A\to B$ akışı 0 olduğu için $B\to A$ geri alma oku açılmaz. $B$'den çıkan pozitif kalan kapasiteli okları kontrol et.</div></details>
+    <details class="reveal"><summary>Çözümü göster</summary><div>
+      <p>$B\to T$ dolu. $B\to S$ yalnızca kaynağa geri götürür. Dolayısıyla artıran yol yok ve maksimum yine 4. $\{S,B\}$ ile $\{A,T\}$ arasındaki kesitin kapasitesi $c(S,A)+c(B,T)=4$. Kapasitesini artırdığımız $A\to T$ kenarı hedef tarafının içinde kalır.</p>
+    </div></details>
+  </div>
+</section>
+
+<section class="lsec" id="final-check" data-min="4">
+  <h2>Son kontrol · yeni ağı çöz</h2>
+  <div class="quiz" id="q-max-flow-final">
+    <p class="quiz__q">Kaynak $P$, hedef $Z$. Oklar ve kapasiteleri $P\to X$ (3), $P\to Y$ (2), $X\to Y$ (2), $X\to Z$ (2), $Y\to Z$ (3). Sıfırdan başla. İlk olarak $P\to X\to Y\to Z$ yolunu kullan. Artıran yol kalmayıncaya kadar devam et.<br />
+      Maksimum akış ve bu değeri kanıtlayan kesit hangisi?</p>
+    <button class="quiz__opt">4, kaynak tarafı $\{P\}$.<span class="why">$P$'den çıkan kapasite $3+2=5$. Ters bir adımla beşinci birim için yer açılabilir.</span></button>
+    <button class="quiz__opt">5, kaynak tarafı $\{P,X\}$.<span class="why">Akış değeri doğru. Bu kesitte $P\to Y$, $X\to Y$ ve $X\to Z$ toplam $2+2+2=6$ kapasite verir.</span></button>
+    <button class="quiz__opt" data-correct>5, kaynak tarafı $\{P\}$.<span class="why">$P\to X$ ve $P\to Y$ dolunca kaynaktan başka düğüme erişilmez. Kesit kapasitesi $3+2=5$.</span></button>
+  </div>
+  <details class="hint"><summary>İpucu</summary><div>İlk yoldan 2 birim geçir. Sonra $P\to X\to Z$ yolundan bir birim daha geçir. $Y$'den $X$'e geri alma adımı üçüncü yol için işe yarar.</div></details>
+  <details class="reveal"><summary>Çözümü göster</summary><div>
+    <p>İlk iki turda akış $2+1=3$ olur. Ardından $P\to Y\to Z$ yolundan 1 geçir. Son birimi $P\to Y\to X\to Z$ yolundan geçir. $Y\to X$ adımı $X\to Y$ akışını 2'den 1'e indirir. Akış 5'e çıkar. Kalan ağda kaynak tarafı $\{P\}$, hedef tarafı $\{X,Y,Z\}$ olur. Kesit kapasitesi $3+2=5$.</p>
+  </div></details>
+</section>
+
+          <p class="src">Ders kaynakları · <a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture16-notes.pdf">Stanford CS161 Winter 2026, L16 ders notları</a> · <a href="https://github.com/AkdenizOS/CSE-301-Algorithms/blob/main/lectures/16-max-flow-and-ford-fulkerson.md">AkdenizOS CSE 301, L16 çalışma planı</a></p>
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(() => {
+  const source = "S";
+  const sink = "T";
+  const edges = [
+    { from: "S", to: "A", capacity: 2, flow: 0 },
+    { from: "S", to: "B", capacity: 3, flow: 0 },
+    { from: "A", to: "B", capacity: 2, flow: 0 },
+    { from: "A", to: "T", capacity: 2, flow: 0 },
+    { from: "B", to: "T", capacity: 2, flow: 0 }
+  ];
+  const edgeLabel = ({ from, to }) => from + " → " + to;
+
+  function searchResidual(residual) {
+    const adjacent = new Map();
+    for (const arc of residual) {
+      if (!adjacent.has(arc.from)) adjacent.set(arc.from, []);
+      adjacent.get(arc.from).push(arc);
+    }
+    const reached = new Set([source]);
+    function visit(node) {
+      if (node === sink) return [];
+      for (const arc of adjacent.get(node) || []) {
+        if (reached.has(arc.to)) continue;
+        reached.add(arc.to);
+        const tail = visit(arc.to);
+        if (tail !== null) return [arc, ...tail];
+      }
+      return null;
+    }
+    return { path: visit(source), reached };
+  }
+
+  function flowRows(marked = new Map()) {
+    return edges.map((edge) => ({
+      label: edgeLabel(edge),
+      value: edge.flow + " / " + edge.capacity,
+      note: marked.get(edge) || ""
+    }));
+  }
+
+  function trace() {
+    const flowHeading = "Akış / kapasite";
+    const frames = [{
+      heading: flowHeading,
+      rows: flowRows(),
+      caption: "Başlangıç. Bütün akışlar 0. İlk aramada asıl kenarların tüm kapasitesi kullanılabilir."
+    }];
+    let total = 0;
+    while (true) {
+      const residual = edges.flatMap((edge) => [
+        { edge, from: edge.from, to: edge.to, direction: 1, remaining: edge.capacity - edge.flow },
+        { edge, from: edge.to, to: edge.from, direction: -1, remaining: edge.flow }
+      ]).filter(({ remaining }) => remaining > 0);
+      const { path, reached } = searchResidual(residual);
+      if (!path) {
+        const cut = edges.filter(({ from, to }) => reached.has(from) && !reached.has(to));
+        const capacity = cut.reduce((sum, edge) => sum + edge.capacity, 0);
+        frames.push({
+          heading: flowHeading,
+          rows: flowRows(new Map(cut.map((edge) => [edge, "Kesiti geçen ok"]))),
+          caption: "Dur. S'den erişilen düğümler {" + [...reached].join(", ") +
+            "}. T'ye yol yok. Kesit kapasitesi " + capacity + ", akış değeri " + total + "."
+        });
+        return frames;
+      }
+
+      const delta = Math.min(...path.map(({ remaining }) => remaining));
+      const selected = new Set(path);
+      frames.push({
+        heading: "Kalan kapasite",
+        rows: residual.map((arc) => ({
+          label: edgeLabel(arc),
+          value: arc.remaining,
+          note: (selected.has(arc) ? "Yolda · " : "") +
+            (arc.direction === 1 ? "İleri" : "Ters") +
+            (selected.has(arc) && arc.remaining === delta ? " · darboğaz" : ""),
+          active: selected.has(arc)
+        })),
+        caption: "Seçilen yol " + [source, ...path.map(({ to }) => to)].join(" → ") +
+          ". Darboğaz " + delta + "."
+      });
+
+      const marked = new Map();
+      for (const { edge, direction } of path) {
+        edge.flow += direction * delta;
+        marked.set(edge, direction === 1 ? "+" + delta : "−" + delta + " · geri alındı");
+      }
+      total += delta;
+      frames.push({
+        heading: flowHeading,
+        rows: flowRows(marked),
+        caption: "Güncelleme tamamlandı. Akış değeri " + total + "."
+      });
+    }
+  }
+
+  const host = document.getElementById("max-flow-stepper");
+  Lab.stepper(host, {
+    title: "Ford–Fulkerson · iki artıran yol",
+    interval: 3000,
+    frames: trace(),
+    render({ heading, rows }, index, stage) {
+      stage.innerHTML = '<div class="table-wrap max-flow-state"><table>' +
+        '<thead><tr><th scope="col">Yönlü kenar</th><th scope="col">' + heading +
+        '</th><th scope="col">Durum</th></tr></thead><tbody>' +
+        rows.map(({ label, value, note, active = Boolean(note) }) =>
+          '<tr' + (active ? ' class="active-edge"' : '') + '><th scope="row">' + label +
+          '</th><td>' + value + '</td><td>' + (note || '—') + '</td></tr>'
+        ).join("") + '</tbody></table></div>';
+    }
+  });
+  host.querySelector(".stepper__caption").setAttribute("aria-live", "polite");
+  host.querySelectorAll(".stepper__controls button[title]").forEach((button) => {
+    button.setAttribute("aria-label", button.title);
+  });
+})();
+</script>
+</body>
+</html>

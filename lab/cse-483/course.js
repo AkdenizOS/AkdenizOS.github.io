@@ -47,6 +47,8 @@ window.LAB_COURSES["cse-483"] = {
     { slug: "girisim-etigi", unit: "Etik ve sunum", lecture: "KOSGEB Bölüm 7", title: "Girişimin etik temelleri", min: 45, sections: 9, status: "open",
       desc: "Etik ve ahlak, girişimcinin bireysel ve sosyal sorumlulukları, beş etik ilke, etik liderlik; Bölüm 7'nin on öz değerlendirme sorusu.", tags: ["KOSGEB Bölüm 7"] },
     { slug: "is-plani-pitch-unlu-girisimciler", unit: "Etik ve sunum", lecture: "W13–W14", title: "İş planı, pitch ve ünlü girişimciler", min: 37, sections: 8, status: "open",
-      desc: "İş planının amacı ve bölümleri, pitch'te who cares ve why you, ünlü girişimci vakalarını okumak, survivorship bias.", tags: ["Dönem projesi"] }
+      desc: "İş planının amacı ve bölümleri, pitch'te who cares ve why you, ünlü girişimci vakalarını okumak, survivorship bias.", tags: ["Dönem projesi"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "Final", title: "Final çalışma dersi", min: 47, sections: 9, status: "open",
+      desc: "İleri Girişimcilik konularını bir iş vakasında dene ve kararlarını gerekçelendir." }
   ]
 };

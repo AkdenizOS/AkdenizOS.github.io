@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 L15 · Kruskal ve Prim ile minimum maliyetli kapsayan ağaç, kesit ve döngü özellikleri." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Minimum maliyetli kapsayan ağaç (MST) · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .mst-graph { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; }
+    .mst-graph line { stroke: var(--fg-subtle); stroke-width: 2; }
+    .mst-graph .crossing { stroke: var(--info); stroke-dasharray: 5 5; }
+    .mst-graph .chosen { stroke: var(--ok); stroke-width: 4; }
+    .mst-graph .added { stroke: var(--ok); stroke-width: 7; }
+    .mst-graph .skipped { stroke: var(--bad); stroke-width: 4; stroke-dasharray: 7 5; }
+    .mst-graph circle { fill: var(--bg-elevated); stroke: var(--border-strong); stroke-width: 2; }
+    .mst-graph .inside circle { fill: var(--info-bg); stroke: var(--info); stroke-width: 3; }
+    .mst-graph text { fill: var(--fg); text-anchor: middle; dominant-baseline: central; font: 700 19px 'JetBrains Mono', monospace; }
+    .mst-graph .weight { paint-order: stroke; stroke: var(--bg-elevated); stroke-width: 7; stroke-linejoin: round; }
+    .mst-state { font-size: .9rem; }
+    .lesson .mst-state p { margin: 4px 0; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana menü"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L15</span><span class="src">~38 dk · 8 bölüm</span></div>
+          <h1>Minimum maliyetli kapsayan ağaç (MST)</h1>
+          <p class="lead">Beş binayı birbirine bağlayacaksın. Hepsinin aynı ağda olması için hangi dört kabloyu döşersin?</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="minimum-spanning-trees">
+
+<section class="lsec" id="ag" data-min="4">
+  <h2>Beş binayı bağla</h2>
+  <div class="quiz" id="q-mst-network">
+    <p class="quiz__q">Döşeyebileceğin kablolar A–B (4), A–C (2), B–C (3), B–D (1), B–E (6), C–D (3) ve D–E (5). Dört kabloyla beş binayı bağlamanın en düşük toplam maliyeti kaç?</p>
+    <div id="mst-input"></div>
+    <button class="quiz__opt">9<span class="why">En ucuz dört kablo toplam 9 eder, ama hiçbiri E'ye ulaşmaz.</span></button>
+    <button class="quiz__opt" data-correct>11<span class="why">E'ye ulaşmak için en az 5 gerekir. Geriye kalan üç kablo da en az $1+2+3=6$ tutar. B–D, A–C, B–C ve D–E bu sınıra ulaşır.</span></button>
+    <button class="quiz__opt">12<span class="why">B–E (6) yerine D–E (5) ile E'yi ağa daha ucuza katabilirsin.</span></button>
+  </div>
+  <div class="box box--rule"><span class="box__label">Kapsayan ağaç (spanning tree)</span>
+    <p>Bağlı, ağırlıklı ve yönsüz bir grafın tüm düğümlerini içeren, bağlı ve döngüsüz alt grafa kapsayan ağaç denir. $n$ düğüm varsa tam $n-1$ kenarı vardır. Ağaçların toplam kenar ağırlıklarını karşılaştırınca en küçüğünü veren her ağaç bir <strong>minimum spanning tree</strong> (MST) olur. Graf bağlı değilse bütün düğümleri kapsayan tek ağaç kurulamaz.</p>
+  </div>
+</section>
+
+<section class="lsec" id="en-kisa-yol" data-min="4">
+  <h2>Ağın maliyeti ve yolun maliyeti</h2>
+  <p>B–D (1), A–C (2), B–C (3) ve D–E (5) kablolarına bir kez ödeme yaparız. Ağın toplamı 11 olur. Bu ağda A'dan B'ye gitmek için A–C–B yolunu kullanırız. Yolun ağırlığı $2+3=5$. Tüm kenarlar kullanıma açık olsaydı doğrudan A–B kablosu üzerinden 4'e ulaşırdık.</p>
+  <div class="box box--rule"><span class="box__label">İki hedef</span>
+    <p>MST, kurulan bütün ağın toplam ağırlığını en aza indirir. <strong>En kısa yol</strong> (shortest path), verilen iki düğüm arasında izlenen tek yolun toplam ağırlığını en aza indirir.</p>
+  </div>
+  <div class="quiz" id="q-mst-shortest">
+    <p class="quiz__q">A–B (4) doğrudan bağlantısı varken maliyeti 11 olan bir MST, A–C (2) ve B–C (3) kenarlarını içeriyor. Bu ağaçta A ile B arasındaki yolun maliyeti kaç?</p>
+    <button class="quiz__opt">4<span class="why">Doğrudan A–B (4), tüm grafta kullanılabilir. Ağaçta A–C–B yolu zaten var. A–B de ağaçta olsaydı döngü oluşurdu.</span></button>
+    <button class="quiz__opt" data-correct>5<span class="why">Ağaçtaki tek yolu izlersin. A–C (2) ve C–B (3) toplam 5 eder.</span></button>
+    <button class="quiz__opt">11<span class="why">11, ağdaki bütün kenarların toplamı. Yol yalnızca iki kenarı kullanır.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="kruskal" data-min="5">
+  <h2>Kruskal · ayrı bileşenleri birleştir</h2>
+  <p>Başlangıçta her düğüm ayrı bir <strong>bileşen</strong> (connected component). Kenarları ağırlık sırasına koy, en ucuzdan başla. Kenarın uçları farklı bileşenlerdeyse ekle ve bileşenleri birleştir. Aynı bileşendeyse uçları arasında seçilmiş bir yol vardır. Kenarı eklemek o yolu kapatıp döngü oluşturur. $n-1$ kenar seçince dur.</p>
+  <p>İzde eşit ağırlıkları kenar adına göre sırala. Kalın çizgi seçilen kenarı, kesikli kırmızı çizgi atlanan kenarı gösterir. Her kararı grafın altında da okuyabilirsin.</p>
+  <div id="kruskal-stepper"></div>
+  <details class="reveal"><summary>Kruskal izinin metin özeti</summary><div>
+    <ol>
+      <li>B–D (1) ve A–C (2) iki ayrı bileşen kurar.</li>
+      <li>B–C (3), ${B,D}$ ile ${A,C}$ bileşenlerini birleştirir.</li>
+      <li>C–D (3), C–B–D yolunu kapatacağı için atlanır. A–B (4) de A–C–B yolunu kapatacağı için atlanır.</li>
+      <li>D–E (5) kalan E'yi bağlar. Dört kenarın toplamı 11. B–E (6) sırası gelmeden algoritma durur.</li>
+    </ol>
+  </div></details>
+  <div class="quiz" id="q-mst-kruskal">
+    <p class="quiz__q">Kruskal B–D (1), A–C (2) ve B–C (3) kenarlarını seçti. Sıradaki C–D (3) kenarına ne yapar?</p>
+    <button class="quiz__opt" data-correct>Atlar, çünkü C ile D zaten C–B–D yoluyla bağlı.<span class="why">Yeni kenarın iki ucu aynı bileşende. Eklenirse C–B–D–C döngüsü oluşur.</span></button>
+    <button class="quiz__opt">Ekler, çünkü E hâlâ ayrı bir bileşen.<span class="why">C–D, E'ye ulaşmaz ve var olan bileşenin içinde döngü kurar.</span></button>
+    <button class="quiz__opt">Ekler, çünkü B–C ile eşit ağırlıkta.<span class="why">Eşitlik sırayı etkileyebilir. Ekleme anında döngü kontrolü yine geçerli.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="prim" data-min="7">
+  <h2>Prim · tek ağacı büyüt</h2>
+  <p>Prim’de kararın maliyeti, ağda zaten bulunan iki nokta arasında yürümekle artmaz. Örnekte A’dan başladığında A–C’ye 2 ödedikten sonra C–B’yi eklemek için yalnızca 3 daha ödersin. Ama A’dan B’ye tek bir yol izliyorsan A–C–B toplam 5 tutar ve doğrudan A–B daha ucuzdur. Kalıcı bir ağ kurmanın maliyetiyle ağdaki bir yolculuğun maliyetini ayrı tut.</p>
+  <p>A'dan başla. Ağaçtaki düğümleri $S$ kümesinde tut. Her adımda bir ucu $S$'de, öbür ucu dışarıda olan en ucuz kenarı seç. Kenarı ve dış uçtaki düğümü ağaca ekle. İki ucu da dışarıda kalan kenarlar, ağaç o uçlardan birine ulaşınca aday olabilir.</p>
+  <p>Kesikli mavi çizgiler, seçimden önce $S$'den çıkan adayları gösterir. Eşitlikte bu iz kenar adına göre seçim yapar.</p>
+  <div id="prim-stepper"></div>
+  <details class="reveal"><summary>Prim izinin metin özeti</summary><div>
+    <ol>
+      <li>$S={A}$. A–C (2), A–B'den (4) ucuz. C'yi ekle.</li>
+      <li>$S={A,C}$. B–C (3) ve C–D (3) eşit, A–B (4) daha pahalı. B–C ile B'yi ekle.</li>
+      <li>$S={A,B,C}$. B–D (1), C–D (3) ve B–E (6) arasından B–D ile D'yi ekle.</li>
+      <li>$S={A,B,C,D}$. D–E (5), B–E'den (6) ucuz. E'yi ekle. Toplam 11.</li>
+    </ol>
+  </div></details>
+  <div class="quiz" id="q-mst-prim">
+    <p class="quiz__q">Prim A'da başlıyor. A–C (2) ve A–B (4), A'dan çıkan tek kenarlar. Grafta B–D (1) de var. İlk hangi kenarı seçer?</p>
+    <button class="quiz__opt">B–D (1)<span class="why">B ve D'nin ikisi de dışarıda. B–D, Prim'in başlangıçtaki adayları arasında yer almaz.</span></button>
+    <button class="quiz__opt">A–B (4)<span class="why">A–B adaydır. A'dan çıkan diğer kenar daha ucuzdur.</span></button>
+    <button class="quiz__opt" data-correct>A–C (2)<span class="why">Ağaçtan dışarı çıkan en ucuz kenar A–C olduğu için C ilk eklenen düğümdür.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="kesit" data-min="5">
+  <h2>Kesit · bir tercih ne zaman güvenli?</h2>
+  <p><strong>Kesit</strong> (cut), düğümleri iki boş olmayan kümeye ayırır. Bir kenarın uçları farklı taraflardaysa kenar kesiti geçer. Örneğin ${A,C}$ ile ${B,D,E}$ arasındaki kesiti A–B (4), B–C (3) ve C–D (3) geçer.</p>
+  <div class="box box--rule"><span class="box__label">Kesit özelliği (cut property)</span>
+    <p>Seçtiğin bütün kenarları içeren en az bir MST olsun. Hiçbir seçili kenarın geçmediği bir kesit al. Bu kesiti geçen en düşük ağırlıklı kenarlardan herhangi birini eklemek güvenlidir. Yani ekledikten sonra da seçtiğin tüm kenarları içeren bir MST vardır.</p>
+  </div>
+  <p><strong>Değiş tokuş neden işe yarar?</strong> Seçili kenarları içeren bir MST al. Aday kenar zaten ağaçtaysa iş biter. Adayı ağaca eklediğinde bir döngü oluşur. Adayın uçları farklı taraflarda olduğu için bu uçları ağaçta birleştiren yol da kesiti geçer. O yoldan kesiti geçen bir kenarı çıkar. Bu kenar önceden seçili olamaz ve adaydan daha hafif olamaz. Böylece ağaç ve minimum toplam ağırlık korunur.</p>
+  <p>Örneğin B–D, A–C, C–D ve D–E ağacını al. B–C'yi ekleyince B–D–C–B döngüsü oluşur. Kesiti geçen C–D'yi çıkarırsan toplam $11+3-3=11$ kalır. B–D ve A–C yerinde kalır.</p>
+  <p>Prim kesitin bir tarafına büyüttüğü ağacı koyar. Kruskal ise ekleyeceği kenarın bir ucunun bileşenini tek tarafa koyabilir. Bu bileşenden çıkan daha ucuz bir kenar olsaydı, uçları o sırada da ayrı olacağı için Kruskal onu daha önce eklerdi. İkisi de her adımda güvenli bir kenar seçer. Sonunda seçili $n-1$ kenar bir MST'nin tamamıdır.</p>
+  <div class="quiz" id="q-mst-cut">
+    <p class="quiz__q">B–D ve A–C seçiliyken ${A,C}$ kesitini A–B (4), B–C (3) ve C–D (3) geçiyor. Hangi seçim güvenli?</p>
+    <button class="quiz__opt" data-correct>B–C veya C–D'den herhangi birini eklemek.<span class="why">İkisi de kesiti geçen en hafif kenardır. Her biri ayrı ayrı, seçili kenarlarla birlikte bir MST'de yer alabilir.</span></button>
+    <button class="quiz__opt">B–C ve C–D'yi birlikte eklemek zorunlu.<span class="why">İki kenarı da B–D'nin yanına eklersen B–D–C–B döngüsü oluşur. Kural tek ekleme için geçerlidir.</span></button>
+    <button class="quiz__opt">A–B'yi eklemek, çünkü farklı bileşenleri bağlıyor.<span class="why">A–B döngü oluşturmaz ama kesitin en hafif kenarı değildir. Bu örnekte A–B, A–C–B–A döngüsünün tek en ağır kenarıdır ve hiçbir MST'de bulunmaz.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="dongu" data-min="4">
+  <h2>Döngü · hangi kenar elenebilir?</h2>
+  <div class="box box--rule"><span class="box__label">Döngü özelliği (cycle property)</span>
+    <p>Bir döngünün tek en ağır kenarı hiçbir MST'de bulunmaz. Böyle bir kenarı içeren ağaçtan o kenarı çıkar. Ağaç ikiye ayrılır. Döngünün kalan kenarları, kopan iki ucu alternatif bir yolla bağlar. Bu yol üzerinden iki parçayı bağlayan daha ucuz bir kenar eklenebilir. Böylece daha ucuz bir kapsayan ağaç elde edersin.</p>
+  </div>
+  <p>A–B–C–A döngüsünde A–B (4), B–C (3) ve A–C'den (2) ağırdır. A–B elenir. B–D–C–B döngüsündeyse en ağır iki kenar B–C (3) ve C–D (3). Her birini ayrı ayrı dışarıda bırakan bir MST vardır. Bu örnekte iki MST'den biri B–C'yi, diğeri C–D'yi kullanır.</p>
+  <div class="quiz" id="q-mst-cycle">
+    <p class="quiz__q">Bir döngüde ağırlıklar B–D (1), C–D (3), B–C (3). Yalnızca bu döngüye bakıp B–C'yi hiçbir MST'nin kullanamayacağını söyleyebilir misin?</p>
+    <button class="quiz__opt">Evet, çünkü B–C döngünün en büyük ağırlığını taşıyor.<span class="why">En büyük ağırlık tek başına B–C'de olsaydı bu sonuç çıkardı. C–D de 3 ağırlığında.</span></button>
+    <button class="quiz__opt" data-correct>Hayır, çünkü en büyük ağırlığa sahip iki kenar var.<span class="why">Eşit ağırlıklı C–D ile değiştirmek toplamı azaltmaz. Bu örnekte B–C'yi içeren bir MST de var.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="maliyet" data-min="4">
+  <h2>Süreyi veri yapısı belirler</h2>
+  <p>$n=|V|$ düğüm sayısı, $m=|E|$ kenar sayısı olsun.</p>
+  <ul>
+    <li><strong>Kruskal.</strong> Kenar listesini sıralamak $O(m\log m)$ sürer. Bileşenleri <strong>union–find</strong> ile tutarsan <code>find</code> uçların temsilcilerini bulur, <code>union</code> ayrı kümeleri birleştirir. Yol sıkıştırma ve rütbeye göre birleştirme ile $n$ küme kurmak ve en çok $O(m)$ işlem yapmak toplam $O(n+m\alpha(n))$ tutar. $\alpha$ ters Ackermann fonksiyonudur. Bağlı ve basit grafta, $n\ge 2$ için $n-1\le m\le n(n-1)/2$. Dolayısıyla toplam süre $O(m\log m)=O(m\log n)$.</li>
+    <li><strong>Prim.</strong> Komşuluk listesi ile her kenara iki ucundan bakılır. Ağaç dışındaki bir $v$'nin anahtarı (key), ağaçtan $v$'ye gelen en ucuz tek kenarın ağırlığıdır. İndeksli ikili min-heap ile $n$ minimum çıkarma (extract-min) ve en fazla $m$ anahtar azaltma (decrease-key) yapılır. Her işlem $O(\log n)$ sürdüğünden süre $O((n+m)\log n)$, bağlı grafta $O(m\log n)$ olur.</li>
+  </ul>
+  <p>Prim izinde her adımda bütün kenarları taradık ki kesiti geçen adayları görebilesin. Bu taramalı sürüm $O(nm)$ sürer.</p>
+  <div class="quiz" id="q-mst-key">
+    <p class="quiz__q">Prim A'dan başladı ve A–C (2) ile C'yi ekledi. Ağacın dışındaki B'ye A–B (4) ve C–B (3) kenarları ulaşıyor. Prim'de B'nin anahtarı kaç olur?</p>
+    <button class="quiz__opt" data-correct>3<span class="why">Ağaçtan B'ye ulaşan en ucuz tek kenar C–B (3).</span></button>
+    <button class="quiz__opt">4<span class="why">4, A–B'nin ağırlığı. C ağaca katılınca B için daha ucuz bir bağlantı ortaya çıkar.</span></button>
+    <button class="quiz__opt">5<span class="why">5, A–C–B yolunun toplamı. Prim'in anahtarı sadece C–B kenarını ölçer.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="son-kontrol" data-min="5">
+  <h2>Son kontrol</h2>
+  <div class="quiz" id="q-mst-final">
+    <p class="src">Özgün alıştırma</p>
+    <p class="quiz__q">Yönsüz grafta K–L (5), K–M (2), L–M (1), L–N (4) ve M–N (3) kenarları var. Önce Kruskal, sonra K'dan başlayan Prim için ekleme sırasını bul. Hangi satır iki sırayı da doğru gösterir?</p>
+    <details class="hint"><summary>İpucu</summary><div>
+      <p>Prim'in ilk adımında yalnız K'ya değen kenarlar aday. Kruskal için en küçük ağırlıktan başlayıp her kenarın uçlarının ayrı bileşenlerde olup olmadığını kontrol et.</p>
+    </div></details>
+    <button class="quiz__opt">İkisi de L–M, K–M, M–N<span class="why">Bu Kruskal sırası. Prim K'dan başladığı için ilk kenar K'ya değmeli.</span></button>
+    <button class="quiz__opt" data-correct>Kruskal L–M, K–M, M–N · Prim K–M, L–M, M–N<span class="why">Kruskal 1'den başlar. Prim K–M (2) ile M'yi, L–M (1) ile L'yi, M–N (3) ile N'yi ekler. İki ağacın da toplamı 6.</span></button>
+    <button class="quiz__opt">Kruskal L–M, K–M, M–N · Prim K–M, M–N, L–N<span class="why">M eklendiğinde L–M (1) ve M–N (3) ikisi de adaydır. Prim daha ucuz olan L–M'yi seçer.</span></button>
+  </div>
+  <details class="reveal"><summary>Çözümü göster</summary><div>
+    <p><strong>Kruskal:</strong> L–M (1) ile L ve M'yi, K–M (2) ile K'yı, M–N (3) ile N'yi birleştirir. Üç kenarda durur.</p>
+    <p><strong>Prim:</strong> K'dan çıkarken K–M (2), K–L'den (5) ucuz. ${K,M}$ dışına en ucuz bağlantı L–M (1). ${K,L,M}$ dışına en ucuz bağlantı M–N (3). Aynı üç kenar farklı sırayla seçilir. İkisinde de toplam 6.</p>
+  </div></details>
+</section>
+
+          <p class="src">Ders kaynakları · <a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture15-notes.pdf">Stanford CS161 Winter 2026, L15 ders notları</a> · <a href="https://github.com/AkdenizOS/CSE-301-Algorithms/blob/main/lectures/15-minimum-spanning-trees.md">AkdenizOS CSE 301, L15 çalışma planı</a></p>
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(function () {
+  "use strict";
+
+  const positions = { A: [55, 44], B: [225, 44], C: [55, 156], D: [225, 156], E: [380, 100] };
+  const vertices = Object.keys(positions);
+  const edges = [
+    { u: "A", v: "B", weight: 4, label: [140, 44] },
+    { u: "A", v: "C", weight: 2, label: [55, 100] },
+    { u: "B", v: "C", weight: 3, label: [140, 100] },
+    { u: "B", v: "D", weight: 1, label: [225, 100] },
+    { u: "B", v: "E", weight: 6, label: [303, 72] },
+    { u: "C", v: "D", weight: 3, label: [140, 156] },
+    { u: "D", v: "E", weight: 5, label: [303, 128] }
+  ];
+
+  const edgeName = ({ u, v }) => u + "–" + v;
+  const describe = (edge) => edgeName(edge) + " (" + edge.weight + ")";
+  const listEdges = (items) => items.map(describe).join(", ");
+  const setName = (members) => "{" + [...members].sort().join(", ") + "}";
+  const ordered = edges.slice().sort((a, b) => a.weight - b.weight || edgeName(a).localeCompare(edgeName(b), "tr"));
+  const target = vertices.length - 1;
+  const weightOf = (items) => items.reduce((sum, edge) => sum + edge.weight, 0);
+
+  function graph({ chosen = [], current, inside = [], candidates = [] } = {}) {
+    const description = "Yönsüz grafın kenarları. " + listEdges(edges);
+    const lines = edges.map((edge) => {
+      const [x1, y1] = positions[edge.u];
+      const [x2, y2] = positions[edge.v];
+      let style = "";
+      if (chosen.includes(edge)) style = edge === current ? "added" : "chosen";
+      else if (edge === current) style = "skipped";
+      else if (candidates.includes(edge)) style = "crossing";
+      return `<line class="${style}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`;
+    });
+    const weights = edges.map(({ weight, label: [x, y] }) =>
+      `<text class="weight" x="${x}" y="${y}">${weight}</text>`);
+    const nodes = vertices.map((vertex) => {
+      const [x, y] = positions[vertex];
+      return `<g class="${inside.includes(vertex) ? "inside" : ""}"><circle cx="${x}" cy="${y}" r="18"></circle><text x="${x}" y="${y}">${vertex}</text></g>`;
+    });
+    return `<svg class="mst-graph" viewBox="0 0 435 200" role="img" aria-label="${description}">
+      ${lines.join("")}${weights.join("")}${nodes.join("")}
+    </svg>`;
+  }
+
+  function kruskalFrames() {
+    const parents = new Map(vertices.map((vertex) => [vertex, vertex]));
+    const ranks = new Map(vertices.map((vertex) => [vertex, 0]));
+    const chosen = [];
+
+    function find(vertex) {
+      if (parents.get(vertex) !== vertex) parents.set(vertex, find(parents.get(vertex)));
+      return parents.get(vertex);
+    }
+
+    function components() {
+      const sets = new Map();
+      for (const vertex of vertices) {
+        const root = find(vertex);
+        if (!sets.has(root)) sets.set(root, []);
+        sets.get(root).push(vertex);
+      }
+      return [...sets.values()].map(setName).join(" · ");
+    }
+
+    const frames = [{ chosen: [], components: components(), caption: `İşleme sırası <strong>${listEdges(ordered)}</strong>. Başta her düğüm ayrı bir bileşen.` }];
+    for (const edge of ordered) {
+      let first = find(edge.u);
+      let second = find(edge.v);
+      let caption = `<strong>${describe(edge)} atlandı.</strong> İki uç zaten aynı bileşende. Kenar bir döngü kapatır.`;
+
+      if (first !== second) {
+        if (ranks.get(first) < ranks.get(second)) [first, second] = [second, first];
+        parents.set(second, first);
+        if (ranks.get(first) === ranks.get(second)) ranks.set(first, ranks.get(first) + 1);
+        chosen.push(edge);
+        caption = `<strong>${describe(edge)} eklendi.</strong> Ayrı bileşenler birleşti.`;
+      }
+
+      if (chosen.length === target) caption += " Dört kenar seçildi. Sıradaki B–E (6) incelenmeden işlem bitti.";
+      frames.push({ chosen: chosen.slice(), current: edge, components: components(), caption });
+      if (chosen.length === target) break;
+    }
+    return frames;
+  }
+
+  function primFrames(start) {
+    const chosen = [];
+    const inTree = new Set([start]);
+    const frames = [{ chosen: [], inside: [start], caption: `Prim ${start} düğümünde başlar.` }];
+
+    while (chosen.length < target) {
+      const before = [...inTree];
+      const candidates = ordered.filter((edge) => inTree.has(edge.u) !== inTree.has(edge.v));
+      const edge = candidates[0];
+      const addedVertex = inTree.has(edge.u) ? edge.v : edge.u;
+      const tied = candidates.length > 1 && candidates[1].weight === edge.weight;
+      chosen.push(edge);
+      inTree.add(addedVertex);
+
+      let caption = `<strong>${describe(edge)} eklendi.</strong> ${addedVertex} ağaca katıldı.`;
+      if (tied) caption += " En düşük ağırlık eşit olduğu için kenar sırası seçimi belirledi.";
+      if (chosen.length === target) caption += " Tüm düğümler ağaçta. İşlem bitti.";
+      frames.push({ chosen: chosen.slice(), current: edge, candidates, before, inside: [...inTree], caption });
+    }
+    return frames;
+  }
+
+  function showTrace(id, title, frames) {
+    const element = document.getElementById(id);
+    Lab.stepper(element, {
+      title,
+      frames,
+      interval: 2800,
+      render(frame, index, stage) {
+        const summary = frame.components
+          ? `<p><strong>Bu adımdan sonra bileşenler</strong> ${frame.components}</p>`
+          : `${frame.before ? `<p><strong>Seçimden önce</strong> S = ${setName(frame.before)} · ${listEdges(frame.candidates)}</p>` : ""}
+             <p><strong>Ağaçtaki düğümler</strong> ${setName(frame.inside)}</p>`;
+        stage.innerHTML = graph(frame) + `<div class="mst-state">${summary}
+          <p><strong>Seçili kenarlar</strong> ${listEdges(frame.chosen) || "Henüz yok"} · <strong>Toplam</strong> ${weightOf(frame.chosen)}</p>
+        </div>`;
+      }
+    });
+    element.querySelector(".stepper__caption").setAttribute("aria-live", "polite");
+  }
+
+  document.getElementById("mst-input").innerHTML = graph();
+  showTrace("kruskal-stepper", "Kruskal adımları", kruskalFrames());
+  showTrace("prim-stepper", "A'dan başlayan Prim adımları", primFrames("A"));
+})();
+</script>
+</body>
+</html>

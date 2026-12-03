@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 L11 · Ağırlıklı graflarda Dijkstra ve Bellman–Ford, adım adım izler ve negatif döngü denetimi." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Dijkstra ve Bellman–Ford · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .sp-graph { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; }
+    .sp-graph .edge { stroke: var(--fg-subtle); stroke-width: 2; }
+    .sp-graph .edge-active { stroke: var(--blue-600); stroke-width: 4; }
+    .sp-graph .arrow { fill: var(--fg-subtle); }
+    .sp-graph circle { fill: var(--bg-elevated); stroke: var(--border-strong); stroke-width: 2; }
+    .sp-graph .node-active circle { fill: var(--blue-100); stroke: var(--blue-600); stroke-width: 3; }
+    .sp-graph text { fill: var(--fg); text-anchor: middle; font: 700 19px 'JetBrains Mono', monospace; }
+    .sp-graph .weight { paint-order: stroke; stroke: var(--bg-elevated); stroke-width: 6; }
+    .sp-state .sp-active > * { background: var(--blue-100); }
+    .lesson .katex-display { overflow-x: auto; overflow-y: hidden; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana menü"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L11</span><span class="src">~45 dk · 9 bölüm</span></div>
+          <h1>Dijkstra ve Bellman–Ford</h1>
+          <p class="lead">$S$'den $T$'ye iki kenarda gidebilirsin. Üç kenarlı bir yol daha ucuza çıkabilir mi?</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="dijkstra-bellman-ford">
+
+<section class="lsec" id="weighted-path" data-min="4">
+  <h2>En ucuz yolu seç</h2>
+  <p>Okları yalnızca gösterilen yönde kullan. Her okun yanındaki sayı o adımın maliyeti.</p>
+  <div class="box box--example"><span class="box__label">Dört düğüm · başlangıç S</span>
+    <p>$S\to A$ (5), $S\to B$ (2), $B\to A$ (1), $A\to T$ (2), $B\to T$ (7).</p>
+  </div>
+  <div class="quiz" id="q-weighted-route">
+    <p class="quiz__q">Verilen oklara göre $S$'den $T$'ye en düşük maliyet kaç?</p>
+    <button class="quiz__opt">7<span class="why">$S\to A\to T$ iki kenar kullanır ve 7 tutar. $B$ üzerinden $A$'ya 3'e ulaşabilirsin.</span></button>
+    <button class="quiz__opt" data-correct>5<span class="why">$S\to B\to A\to T$ yolunun toplamı $2+1+2=5$. Diğer iki yolun toplamları 7 ve 9.</span></button>
+    <button class="quiz__opt">9<span class="why">$S\to B\to T$ 9 tutar. $B$'den $A$ üzerinden geçmek $T$'ye ulaşma maliyetini düşürür.</span></button>
+  </div>
+  <p>Ağırlıklı bir grafta <strong>en kısa yol</strong> (shortest path), kenar ağırlıklarının toplamını en aza indirir. Tek kaynaklı en kısa yol probleminde (single-source shortest paths) aynı başlangıçtan her düğüme bu maliyeti ararız. BFS kenar sayısını en aza indirir ve maliyetler aynı pozitif değerdeyse bu da en ucuz yolu verir.</p>
+</section>
+
+<section class="lsec" id="relaxation" data-min="4">
+  <h2>Bir kenarla tahmini iyileştir</h2>
+  <p>Başlangıçta $d[S]=0$, diğer tahminler $+\infty$. $S\to A$ kenarından $A$'ya 5'e varabildiğimizi öğreniriz. Ardından $B$'ye 2'ye varan bir yol bulursak, $B\to A$ üzerinden $A$ için $2+1=3$ maliyetli yeni bir aday çıkar.</p>
+  <div class="box box--rule"><span class="box__label">Gevşetme (relaxation)</span>
+    <p>$u\to v$ kenarına bak. $d[u]$ sonluysa ve $d[u]+w(u,v)&lt;d[v]$ ise $d[v]\gets d[u]+w(u,v)$ yap ve $\pi[v]\gets u$ ile yolun son adımını kaydet. Eşitlikte değerler yerinde kalır.</p>
+  </div>
+  <p>Her sonlu tahmin, kaynaktan o düğüme gerçekten izlenebilen bir yürüyüşün ağırlığıdır. Bu yüzden tahmin gerçek en kısa mesafenin altına düşmez. $+\infty$ ise henüz bir yol bulunmadığını gösterir. Algoritma sonunda hâlâ $+\infty$ olan düğümler kaynaktan erişilemez.</p>
+  <div class="quiz" id="q-relax-edge">
+    <p class="quiz__q">$d[A]=3$ ve $d[T]=9$ iken, ağırlığı 2 olan $A\to T$ gevşetilince ne değişir?</p>
+    <button class="quiz__opt" data-correct>$d[T]=5$ ve $\pi[T]=A$ olur.<span class="why">$3+2=5$ mevcut 9'dan küçük. Yeni yol $T$'ye $A$ üzerinden girer.</span></button>
+    <button class="quiz__opt">$d[A]=5$ ve $\pi[A]=T$ olur.<span class="why">$A\to T$ oku $T$'ye girer. Aday $T$'nin tahminiyle karşılaştırılır.</span></button>
+    <button class="quiz__opt">$d[T]=2$ olur.<span class="why">2 yalnızca son kenarın ağırlığı. Adaya $S$'den $A$'ya geliş maliyeti de eklenir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="dijkstra-trace" data-min="5">
+  <h2>Dijkstra · sıradaki en küçük tahmini seç</h2>
+  <p>$S$'den başla. Kesinleşmemiş düğümlerden tahmini en küçük olanı seç (extract-min). Mesafesini kesinleştir ve çıkış kenarlarını gevşet. Kalan en küçük tahmin sonsuzsa dur.</p>
+  <div id="dijkstra-stepper"></div>
+  <details class="reveal"><summary>İzin metin özeti</summary><div>
+    <ol>
+      <li>$S$ (0) seçilir. $A$'nın tahmini 5, $B$'nin tahmini 2 olur.</li>
+      <li>$B$ (2) seçilir. $A$'nın tahmini $2+1=3$, $T$'nin tahmini $2+7=9$ olur.</li>
+      <li>$A$ (3) seçilir. $T$'nin tahmini $3+2=5$ olur.</li>
+      <li>$T$ (5) seçilir. $\pi[T]=A,\ \pi[A]=B,\ \pi[B]=S$. Önceki düğümleri tersten okuyunca $S\to B\to A\to T$ çıkar.</li>
+    </ol>
+  </div></details>
+  <div class="quiz" id="q-dijkstra-select">
+    <p class="quiz__q">$S$'nin çıkış kenarları işlenince $A=5$, $B=2$, $T=+\infty$. Sonraki seçim hangisi?</p>
+    <button class="quiz__opt">$A$<span class="why">$A$ ilk güncellenmiş olabilir ama 5, $B$'nin 2 olan tahmininden büyük.</span></button>
+    <button class="quiz__opt" data-correct>$B$<span class="why">2 en küçük tahmin. $B$ seçilince $B\to A$ kenarı $A$'nın tahminini 3'e düşürür.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="dijkstra-proof" data-min="7">
+  <h2>Dijkstra'nın seçimi neden kesin?</h2>
+  <div class="box box--rule"><span class="box__label">Değişmez (invariant)</span>
+    <p>Kenar ağırlıkları negatif değilse, seçilen her $u$ için $d[u]=\delta(S,u)$. Burada $\delta(S,u)$ gerçek en kısa mesafe.</p>
+  </div>
+  <ol>
+    <li>$S$'nin 0 ile ilk seçimi doğru. Sonraki bir adımda $u$ seçilmek üzereyken, $S$'den $u$'ya en kısa yol üzerindeki ilk kesinleşmemiş düğüme $x$ de.</li>
+    <li>$x$'ten önceki düğüm kesinleştiğinde $x$'e giren kenarı gevşetti. O ana kadarki doğru maliyet $x$'e aktarılmıştır. Örnekte $B$'nin seçimi, $A$'ya gelen $2+1$ maliyetini verir.</li>
+    <li>$x$'ten $u$'ya kalan kenarlar maliyeti düşüremez. $u$ ise en küçük tahminle seçilir. Dolayısıyla $d[u]\le d[x]\le\delta(S,u)$. Her tahmin üst sınır olduğu için $d[u]\ge\delta(S,u)$ ve değerler eşittir.</li>
+  </ol>
+  <p>Komşuluk listesi ve bir ikili min-heap ile en çok $n$ adet extract-min ve $m$ adet anahtar düşürme (decrease-key) yapılır. Her işlem $O(\log n)$, toplam süre $O((n+m)\log n)$. Burada $n$ düğüm, $m$ kenar sayısıdır. Görsel izde minimumu listeyi tarayarak seçiyoruz. Bu seçimle toplam süre $O(n^2+m)$ olur.</p>
+  <div class="box box--intuition"><span class="box__label">En ucuz açık giriş neden yeter?</span>
+    <p>Kesinleştirdiğin düğümleri bir çemberin içine al. Dışarıdaki bir düğüme giden herhangi bir yol, çemberden bir kenarla çıkmak zorunda. İçerideki uç seçildiğinde o kenarı zaten gevşettin. Böylece çemberin hemen dışındaki giriş için bir aday maliyetin var.</p>
+    <p>Negatif ağırlık yoksa sonraki adımlar o giriş maliyetini azaltamaz. Örnekte $S$’den çıktıktan sonra $B$’ye giriş 2, $A$’ya giriş 5. $A$’ya yeni bir yol sonradan bulunabilir. Ancak $B$ henüz 2 ile en ucuz girişken dışarıdaki bir başka düğüm üzerinden başlayıp $B$’ye 2’den daha ucuza dönemezsin. Dijkstra’nın kilitlediği değer bu yüzden $B$’nin 2’si.</p>
+  </div>
+  <div class="quiz" id="q-dijkstra-zero">
+    <p class="quiz__q">Ağırlığı 0 olan bir kenar Dijkstra'nın garantisini bozar mı?</p>
+    <button class="quiz__opt" data-correct>Hayır.<span class="why">Kanıt, devam eden yolun maliyetinin azalmamasını ister. 0 eklemek maliyeti düşürmez.</span></button>
+    <button class="quiz__opt">Evet, her adım kesinlikle daha pahalı olmalı.<span class="why">Kanıttaki eşitsizlikler eşitliğe izin verir. Birden çok düğüm aynı mesafede olabilir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="negative-edge" data-min="4">
+  <h2>Tek bir negatif kenar yeter</h2>
+  <p>Yönlü grafın kenarları $S\to A$ (2), $S\to B$ (5) ve $B\to A$ (−4) olsun. $S$ işlendiğinde en küçük tahmin $A$'nın 2'si. Dijkstra $A$'yı bu değerle kesinleştirir. $B$ daha sonra seçilince $A$ için $5+(-4)=1$ adayı ortaya çıkar.</p>
+  <div class="box box--trap"><span class="box__label">Karşı örnek</span>
+    <p>Grafta döngü yok ve gerçek mesafe 1. Negatif kenar, geç seçilen $B$ üzerinden daha önce kesinleşmiş $A$'ya daha ucuza ulaşılmasını sağlar.</p>
+  </div>
+  <div class="quiz" id="q-negative-edge">
+    <p class="quiz__q">$S\to A=2$ ve $S\to B=5$ aynı kalsın. Tamsayı $w(B,A)$ en fazla kaç olursa Dijkstra'nın kesinleştirdiği 2 yanlış çıkar?</p>
+    <button class="quiz__opt">$-3$<span class="why">$5-3=2$. Alternatif yol aynı maliyetle gelir.</span></button>
+    <button class="quiz__opt" data-correct>$-4$<span class="why">Yanlış sonuç için $5+w(B,A)&lt;2$ gerekir. En büyük uygun tamsayı $-4$.</span></button>
+    <button class="quiz__opt">$-1$<span class="why">$5-1=4$. Bu negatif kenar, $A$'ya doğrudan giden yolun maliyetini geçemez.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="bellman-ford-trace" data-min="6">
+  <h2>Bellman–Ford · bütün kenarları yeniden tara</h2>
+  <p>Her turda tüm kenarları sırayla gevşet. Bir turda bulunan değer, aynı turdaki sonraki kenarlarda hemen kullanılır. Başlangıçtaki örneğe dön ve $A\to T$, $B\to T$, $B\to A$, $S\to A$, $S\to B$ sırasını izle.</p>
+  <div id="bellman-ford-stepper"></div>
+  <details class="reveal"><summary>Turların metin özeti</summary><div>
+    <ol>
+      <li>1. turda yalnızca $S$'den çıkan kenarlar tahminleri düşürür. $(d[S],d[A],d[B],d[T])=(0,5,2,+\infty)$.</li>
+      <li>2. turda $A\to T$, $T$'yi 7'ye indirir. Ardından $B\to A$, $A$'yı 3'e indirir. Sonuç $(0,3,2,7)$.</li>
+      <li>3. turda $A\to T$, $T$'yi 5'e indirir. Sonuç $(0,3,2,5)$. Ek kontrolde hiçbir tahmin düşürülemez.</li>
+    </ol>
+  </div></details>
+  <p>Negatif kenarlı üç düğümlü örnekte $S$'den çıkan kenarlar işlendikten sonra $B\to A$ gevşetildiğinde Bellman–Ford, $d[A]$'yı 2'den 1'e düşürür. Bu işlem ikinci tura kalsa bile $n-1=2$ tur yeter.</p>
+  <div class="box box--rule"><span class="box__label">Neden en çok n−1 tur?</span>
+    <p>Bir en kısa yolun ilk kenarı en geç ilk turda, ikinci kenarı en geç ikinci turda doğru maliyeti aktarır. Bu mantık yol boyunca devam eder. Kaynaktan erişilen negatif döngü yoksa, bir en kısa yol düğüm tekrar etmeden seçilebilir. Tekrarlanan bir düğümün arasındaki döngüyü çıkarmak maliyeti artırmaz. Böyle bir yol en çok $n-1$ kenar içerir.</p>
+  </div>
+  <p>Tam bir turda hiçbir değer düşmezse bir sonraki tur da aynı değerlerle başlar ve algoritma erken durabilir. Başlangıç ayarları $O(n)$, en çok $n-1$ tur ve bir ek denetim $O(nm)$. Toplam $O(n+nm)$, en az bir kenar olduğunda $O(nm)$.</p>
+  <div class="quiz" id="q-bellman-pass">
+    <p class="quiz__q">İzde ikinci tur bittiğinde $A=3$ iken $T$ neden hâlâ 7?</p>
+    <button class="quiz__opt">Bellman–Ford her düğümü bir kez günceller.<span class="why">$T$ üçüncü turda tekrar güncellenir. Düğümler tek tek kesinleştirilmez.</span></button>
+    <button class="quiz__opt" data-correct>$A\to T$ o turda $B\to A$'dan önce tarandı.<span class="why">$A\to T$ işlenirken $A$ hâlâ 5'ti. Sonraki tur bu kenar $3+2=5$ adayını kullanır.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="negative-cycle" data-min="5">
+  <h2>Ek taramada düşüş varsa döngüyü ara</h2>
+  <p>Negatif kenarlı örneğe $A\to B$ (1) ekle. $A\to B\to A$ döngüsünün toplamı $1-4=-3$. $S$'den $A$'ya doğrudan gidip döngüyü her tekrarladığında maliyet 3 azalır. $A$, $B$ ve döngüden ulaşılabilen diğer hedefler için sonlu bir en kısa mesafe yoktur.</p>
+  <p>$S\to A,\ S\to B,\ A\to B,\ B\to A$ sırasıyla ilk tur $(d[S],d[A],d[B])=(0,-1,3)$, ikinci tur $(0,-4,0)$ verir. Ek taramada $A\to B$, $-4+1=-3&lt;0$ olduğu için hâlâ bir iyileşme bulur.</p>
+  <div class="box box--rule"><span class="box__label">Erişilebilir negatif döngü testi</span>
+    <p>$n-1$ tam turdan sonra, $d[u]$ sonlu olan her $u\to v$ için $d[u]+w(u,v)&lt;d[v]$ karşılaştırmasını yap. Böyle bir kenar varsa kaynaktan ulaşılabilen negatif bir döngü var. Döngü olmasaydı $n-1$ tur yeterdi. Tersine, erişilen bir negatif döngünün her kenarı $d[v]\le d[u]+w(u,v)$ koşulunu sağlasaydı, eşitsizlikleri toplayınca döngünün toplam ağırlığının en az 0 olduğu sonucu çıkardı.</p>
+  </div>
+  <div class="quiz" id="q-cycle-reach">
+    <p class="quiz__q">Grafta ayrıca $X\to Y$ (−2) ve $Y\to X$ (1) olsun. $S$'den $X$ veya $Y$'ye giden hiçbir yol yok. Bu iki kenar ek taramada tek başına uyarı üretir mi?</p>
+    <button class="quiz__opt" data-correct>Hayır.<span class="why">$d[X]$ ve $d[Y]$ sonsuz kalır. Test yalnızca başlangıç düğümü sonlu tahmine sahip kenarları kontrol eder.</span></button>
+    <button class="quiz__opt">Evet, çünkü toplamları negatif.<span class="why">Toplam −1 olsa da $S$'den bu döngüye ulaşılamaz. Döngü $S$'den başlayan hiçbir yolun maliyetini değiştiremez.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="concept-check" data-min="5">
+  <h2>Dijkstra izinden kesin mesafeyi oku</h2>
+  <div class="box box--example"><span class="box__label">Stanford CS161 · L11 kavram kontrolü, soru 2</span>
+    <p>Negatif ağırlık içermeyen bir grafta Dijkstra $A$'dan başladı. $C$, 4 tahminiyle min-heap'ten çıkarıldı. Kayıt o an durdu. Tabloda $d[B]=5$ ve $d[E]=2$ var. $A$'dan $B$'ye gerçek en kısa mesafe hangi aralıkta olabilir? $E$'ye mesafe hakkında kesin olarak ne bilirsin?</p>
+    <details class="hint"><summary>İpucu</summary><div>4 seçildiğinde 2 tahminli düğümün durumu ne olmalı? $B$'nin 5 değeri zaten bulunan bir yolun maliyeti.</div></details>
+    <details class="reveal"><summary>Çözümü göster</summary><div>
+      <ol>
+        <li>$E$'nin tahmini 2, seçilen $C$'nin 4'ünden küçük. $E$ daha önce seçilmiş olmalı. Dolayısıyla $\delta(A,E)=2$.</li>
+        <li>$B$, 5 tahminiyle henüz kesinleşmiş olamaz. Dijkstra kesin mesafeleri azalmayan sırayla seçer. Gerçek mesafesi 4'ten küçük olsaydı $C$'den önce seçilirdi. Bulunmuş bir yol 5 tuttuğundan $\delta(A,B)$ 4 ile 5 arasındadır.</li>
+        <li>$C\to B$ ağırlığı 0 olursa, $C$'nin çıkış kenarı işlenince $B$ 4'e düşebilir. Daha ucuz bir yol bulunmazsa 5 kalabilir. İki sınır da mümkün.</li>
+      </ol>
+    </div></details>
+    <p class="src"><a href="https://stanford-cs161.github.io/winter2025-bank/dijkstra.pdf#page=1">Stanford CS161 · Dijkstra Forensics, soru 2</a></p>
+  </div>
+</section>
+
+<section class="lsec" id="final-check" data-min="5">
+  <h2>Son kontrol · kâğıtta yeni bir graf çöz</h2>
+  <p>$P$ kaynak, $Q$, $R$ ve $U$ diğer düğümler. Kenarlar tarama sırasıyla $R\to Q$ (−3), $Q\to U$ (2), $P\to Q$ (3), $P\to R$ (4). Erişilebilir negatif döngü olmadığını çizerek kontrol et. Ardından Bellman–Ford'u bir tur ve iki tur elle çalıştır.</p>
+  <div class="quiz" id="q-final-bellman">
+    <p class="quiz__q">İkinci turun sonunda $(d[Q],d[R],d[U])$ ne olur?</p>
+    <button class="quiz__opt">$(3,4,5)$<span class="why">Bu değerler $Q$'yu 3 ile erken kesinleştiren Dijkstra'nın sonucuna karşılık gelir. $R\to Q$ ile $Q$ 1'e düşebilir.</span></button>
+    <button class="quiz__opt">$(1,4,5)$<span class="why">İkinci turda önce $R\to Q$ işlenir. Hemen sonraki $Q\to U$ kenarı 1 olan yeni değeri okur.</span></button>
+    <button class="quiz__opt" data-correct>$(1,4,3)$<span class="why">Önce $Q=4-3=1$, sonra $U=1+2=3$. Kalan iki kenar hiçbir tahmini düşürmez.</span></button>
+  </div>
+  <details class="hint"><summary>İpucu</summary><div>Birinci turun ilk iki kenarında $R$ ve $Q$ değerleri henüz sonsuz.</div></details>
+  <details class="reveal"><summary>Çözümü göster</summary><div>
+    <p>Birinci turun sonunda $(d[P],d[Q],d[R],d[U])=(0,3,4,+\infty)$. İkinci turda $R\to Q$ ile $Q$ 1'e, $Q\to U$ ile $U$ 3'e düşer. Üçüncü turda değişim yok. $U$'dan önceki düğümleri geriye izleyince $U,Q,R,P$ elde edilir. Yol $P\to R\to Q\to U$, maliyet $4-3+2=3$.</p>
+  </div></details>
+</section>
+
+          <p class="src">Ders kaynakları · <a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture11-notes.pdf">Stanford CS161 Winter 2026, L11 ders notları</a> · <a href="https://github.com/AkdenizOS/CSE-301-Algorithms/blob/main/lectures/11-dijkstra-and-bellman-ford.md">AkdenizOS CSE 301, L11 çalışma planı</a> · <a href="https://stanford-cs161.github.io/winter2025-bank/dijkstra.pdf#page=1">Stanford kavram kontrolü</a></p>
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(function () {
+  "use strict";
+
+  const vertices = ["S", "A", "B", "T"];
+  const edges = [
+    { from: "A", to: "T", weight: 2, label: [288, 58] },
+    { from: "B", to: "T", weight: 7, label: [288, 157] },
+    { from: "B", to: "A", weight: 1, label: [209, 113] },
+    { from: "S", to: "A", weight: 5, label: [104, 58] },
+    { from: "S", to: "B", weight: 2, label: [104, 157] }
+  ];
+  const outgoing = Object.fromEntries(vertices.map((vertex) => [vertex, []]));
+  for (const edge of edges) outgoing[edge.from].push(edge);
+  const positions = { S: [40, 105], A: [190, 37], B: [190, 173], T: [340, 105] };
+  const radius = 20;
+  const showDistance = (value) => Number.isFinite(value) ? value : "∞";
+
+  function initialDistances() {
+    return Object.fromEntries(vertices.map((v) => [v, v === "S" ? 0 : Infinity]));
+  }
+
+  function candidateDistance(edge, distance) {
+    return distance[edge.from] + edge.weight;
+  }
+
+  function relax(edge, distance, previous) {
+    const { from, to, weight } = edge;
+    if (!Number.isFinite(distance[from])) {
+      return { changed: false, explanation: `${from} için yol bulunmadı. ${to} değişmez.` };
+    }
+    const oldDistance = distance[to];
+    const candidate = candidateDistance(edge, distance);
+    const sum = `${distance[from]} + ${weight} = ${candidate}`;
+    if (candidate < oldDistance) {
+      distance[to] = candidate;
+      previous[to] = from;
+      return { changed: true, explanation: `${sum}. ${to} tahmini ${showDistance(oldDistance)} → ${candidate}, önceki düğüm ${from}.` };
+    }
+    return { changed: false, explanation: `${sum}. Mevcut ${showDistance(oldDistance)} değerinden küçük olmadığı için ${to} değişmez.` };
+  }
+
+  function dijkstraFrames() {
+    const distance = initialDistances();
+    const previous = {};
+    const settled = new Set();
+    const frames = [];
+    function snapshot(caption, current, edge) {
+      frames.push({ distance: { ...distance }, previous: { ...previous }, settled: [...settled], caption, current, edge });
+    }
+    snapshot("Başlangıç. S = 0. Diğer düğümler için henüz yol bulunmadı.");
+    while (settled.size < vertices.length) {
+      let current;
+      for (const vertex of vertices) {
+        if (settled.has(vertex)) continue;
+        if (current === undefined || distance[vertex] < distance[current]) current = vertex;
+      }
+      if (!Number.isFinite(distance[current])) break;
+      settled.add(current);
+      snapshot(`${current} en küçük tahmine sahip. Mesafesi ${distance[current]} olarak kesinleşir.`, current);
+      for (const edge of outgoing[current]) {
+        const { explanation } = relax(edge, distance, previous);
+        snapshot(`<b>${edge.from} → ${edge.to}</b> · ${explanation}`, undefined, edge);
+      }
+    }
+    snapshot("Seçilebilecek sonlu tahmin kalmadı. Kesinleşen mesafeler tabloda.");
+    return frames;
+  }
+
+  function bellmanFordFrames() {
+    const distance = initialDistances();
+    const previous = {};
+    const frames = [];
+    function snapshot(caption, edge) {
+      frames.push({ distance: { ...distance }, previous: { ...previous }, caption, edge });
+    }
+    snapshot("Başlangıç. S = 0. Diğer düğümler için henüz yol bulunmadı.");
+    for (let pass = 1; pass < vertices.length; pass++) {
+      let changed = false;
+      for (const edge of edges) {
+        const result = relax(edge, distance, previous);
+        if (result.changed) changed = true;
+        snapshot(`<b>${pass}. tur · ${edge.from} → ${edge.to}</b> · ${result.explanation}`, edge);
+      }
+      if (!changed) {
+        snapshot(`${pass}. turda hiçbir tahmin düşmedi. Aynı taramayı tekrarlamak değerleri değiştirmez.`);
+        return frames;
+      }
+    }
+    for (const edge of edges) {
+      const canImprove = Number.isFinite(distance[edge.from]) && candidateDistance(edge, distance) < distance[edge.to];
+      const result = canImprove ? "Tahmin düşebilir. Kaynaktan erişilebilir negatif döngü var." : "Tahmin düşmez.";
+      snapshot(`<b>Ek denetim · ${edge.from} → ${edge.to}</b> · Aday ${showDistance(candidateDistance(edge, distance))}, mevcut ${showDistance(distance[edge.to])}. ${result}`, edge);
+      if (canImprove) return frames;
+    }
+    snapshot("Ek denetim bitti. Erişilebilir negatif döngü bulunmadı. Tabloda en kısa mesafeler var.");
+    return frames;
+  }
+
+  function graphView(frame, markerId) {
+    const arrowLines = edges.map((edge) => {
+      const [x1, y1] = positions[edge.from];
+      const [x2, y2] = positions[edge.to];
+      const length = Math.hypot(x2 - x1, y2 - y1);
+      const dx = (x2 - x1) / length;
+      const dy = (y2 - y1) / length;
+      const active = frame.edge === edge ? " edge-active" : "";
+      return `<line class="edge${active}" x1="${x1 + radius * dx}" y1="${y1 + radius * dy}" x2="${x2 - (radius + 2) * dx}" y2="${y2 - (radius + 2) * dy}" marker-end="url(#${markerId})" />`;
+    }).join("");
+    const labels = edges.map(({ label: [x, y], weight }) => `<text class="weight" x="${x}" y="${y}">${weight}</text>`).join("");
+    const nodes = vertices.map((vertex) => {
+      const [x, y] = positions[vertex];
+      return `<g class="${frame.current === vertex ? "node-active" : ""}"><circle cx="${x}" cy="${y}" r="${radius}" /><text x="${x}" y="${y + 6}">${vertex}</text></g>`;
+    }).join("");
+    return `<svg class="sp-graph" viewBox="0 0 380 208" role="img" aria-label="S'den A'ya 5, S'den B'ye 2, B'den A'ya 1, A'dan T'ye 2, B'den T'ye 7 ağırlıklı yönlü kenarlar">
+      <defs><marker id="${markerId}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="arrow" d="M0 0L10 5L0 10Z" /></marker></defs>
+      ${arrowLines}${labels}${nodes}
+    </svg>`;
+  }
+
+  function stateView(frame) {
+    const rows = vertices.map((vertex) => {
+      const active = vertex === frame.current || vertex === frame.edge?.to;
+      const status = frame.settled ? `<td>${frame.settled.includes(vertex) ? "Kesinleşti" : "Bekliyor"}</td>` : "";
+      return `<tr${active ? ' class="sp-active"' : ""}><th scope="row">${vertex}</th><td>${showDistance(frame.distance[vertex])}</td><td>${frame.previous[vertex] || "—"}</td>${status}</tr>`;
+    }).join("");
+    return `<table class="sp-state" aria-label="Bu adımdaki mesafe tablosu"><thead><tr><th scope="col">Düğüm</th><th scope="col">Mesafe</th><th scope="col">Önceki düğüm</th>${frame.settled ? '<th scope="col">Durum</th>' : ""}</tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function mount(id, title, frames) {
+    const host = document.getElementById(id);
+    Lab.stepper(host, {
+      title, frames,
+      render(frame, _, stage) {
+        stage.innerHTML = graphView(frame, `${id}-arrow`) + stateView(frame);
+      }
+    });
+    host.querySelector(".stepper__caption").setAttribute("aria-live", "polite");
+  }
+
+  mount("dijkstra-stepper", "Dijkstra · kaynak S", dijkstraFrames());
+  mount("bellman-ford-stepper", "Bellman–Ford · kaynak S", bellmanFordFrames());
+})();
+</script>
+</body>
+</html>

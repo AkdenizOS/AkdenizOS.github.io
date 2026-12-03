@@ -130,12 +130,6 @@
       else prev.due = Date.now() + RELEARN_GAP;
     }
     store.set(`${course}/queue`, q);
-    document.dispatchEvent(new CustomEvent("lab:queue"));
-  }
-  function queueCounts(course) {
-    const items = Object.values(queueGet(course));
-    const now = Date.now();
-    return { due: items.filter((x) => x.due <= now).length, later: items.filter((x) => x.due > now).length };
   }
 
   /* ── Quiz ── */
@@ -169,64 +163,6 @@
       q.classList.remove("is-answered");
       opts.forEach((x) => x.classList.remove("is-correct", "is-wrong"));
     });
-  }
-
-  /* ── Pomodoro (25 / 5) ── */
-  const pomos = [];
-  function pomodoro(el) {
-    let left = 25 * 60, br = false, t = null;
-    pomos.push({ start() { if (!t) btn.click(); } });
-    el.innerHTML = '<span class="pomo"><b>25:00</b><button class="btn btn--sm" data-p>▶ Odak</button></span>';
-    const b = el.querySelector("b"), btn = el.querySelector("[data-p]"), wrap = el.querySelector(".pomo");
-    const draw = () => { b.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`; };
-    btn.addEventListener("click", () => {
-      if (t) { clearInterval(t); t = null; btn.textContent = "▶ Devam"; return; }
-      btn.textContent = "❚❚";
-      t = setInterval(() => {
-        left--;
-        if (left < 0) {
-          br = !br; left = (br ? 5 : 25) * 60;
-          wrap.classList.toggle("is-break", br);
-          document.title = (br ? "☕ Mola · " : "🎯 Odak · ") + document.title.replace(/^(☕ Mola|🎯 Odak) · /, "");
-        }
-        draw();
-      }, 1000);
-    });
-    draw();
-  }
-
-  /* ── Just start: a 2-minute entry with an if-then plan ── */
-  function justStart(onGo) {
-    const old = document.querySelector(".juststart");
-    if (old) old.remove();
-    const plan = store.get("ifthen", "Telefonu açmak istersem başka odaya koyarım.");
-    document.body.insertAdjacentHTML("beforeend",
-      `<div class="juststart" role="dialog" aria-label="Sadece başla">
-        <div class="juststart__card">
-          <b class="juststart__time">2:00</b>
-          <p>Sadece 2 dakika. Sıradaki bölümü aç, ilk paragrafı oku ve ilk soruyu dene. Süre bitince devam edip etmemeye sen karar verirsin.</p>
-          <label>If-then planın<input class="juststart__plan" value="${esc(plan)}"></label>
-          <div class="juststart__row"><button class="btn btn--sm" data-js-close>Kapat</button><button class="btn btn--sm btn--accent" data-js-pomo hidden>▶ 25 dk odak başlat</button></div>
-        </div>
-      </div>`);
-    const box = document.querySelector(".juststart");
-    const timeEl = box.querySelector(".juststart__time");
-    box.querySelector(".juststart__plan").addEventListener("change", (e) => store.set("ifthen", e.target.value));
-    let left = 120;
-    const t = setInterval(() => {
-      left--;
-      timeEl.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-      if (left <= 0) {
-        clearInterval(t);
-        timeEl.textContent = "Başladın. Devam?";
-        box.classList.add("is-open");
-        box.querySelector("[data-js-pomo]").hidden = false;
-      }
-    }, 1000);
-    box.querySelector("[data-js-close]").addEventListener("click", () => { clearInterval(t); box.remove(); });
-    box.querySelector("[data-js-pomo]").addEventListener("click", () => { pomos.forEach((p) => p.start()); box.remove(); });
-    box.classList.add("is-mini");
-    if (onGo) onGo();
   }
 
   /* ── Practice page: review queue and mixed test ── */
@@ -290,6 +226,41 @@
     else pick();
   }
 
+  function courseUnits(lessons) {
+    const units = new Map();
+    lessons.forEach((lesson) => {
+      if (!units.has(lesson.unit)) units.set(lesson.unit, []);
+      units.get(lesson.unit).push(lesson);
+    });
+    return units;
+  }
+
+  function renderCourseTopics(lessons, slug) {
+    const nav = document.getElementById("toc-list");
+    if (!nav) return;
+    const units = courseUnits(lessons);
+    const link = (lesson) => {
+      const current = lesson.slug === slug ? ' aria-current="page"' : "";
+      return `<a href="${esc(lesson.slug)}.html"${current}>${esc(lesson.title)}</a>`;
+    };
+    const groups = Array.from(units, ([name, items]) =>
+      `<section class="toc__group"><h2>${esc(name)}</h2>${items.map(link).join("")}</section>`);
+    nav.innerHTML = groups.join("");
+
+    const panel = nav.closest("details");
+    const layout = window.matchMedia("(max-width: 900px)");
+    const sync = () => {
+      panel.open = !layout.matches;
+      if (layout.matches) return;
+      const active = nav.querySelector('[aria-current="page"]');
+      if (active && active.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom) {
+        panel.scrollTop += active.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 2;
+      }
+    };
+    sync();
+    layout.addEventListener("change", sync);
+  }
+
   /* ── Lesson page ── */
   function initLesson(article) {
     const course = article.dataset.course;
@@ -298,18 +269,12 @@
     const doneKey = `${course}/${slug}/done`;
     const done = new Set(store.get(doneKey, []));
     const secs = Array.from(article.querySelectorAll("section.lsec"));
-    const toc = document.getElementById("toc-list");
     const bar = document.querySelector(".progress-top i");
 
     secs.forEach((s, k) => {
-      const h = s.querySelector("h2");
       if (!s.id) s.id = "s" + (k + 1);
-      if (h && !h.querySelector(".num")) h.insertAdjacentHTML("afterbegin", `<span class="num">${String(k + 1).padStart(2, "0")}</span>`);
-      if (h && s.dataset.min) h.insertAdjacentHTML("beforeend", `<span class="lsec__min">~${s.dataset.min} dk</span>`);
       s.insertAdjacentHTML("beforeend",
-        `<div class="lsec__done"><button class="btn btn--sm" data-done>✓ Anladım, işaretle</button></div>
-         <div class="focus-nav"><button class="btn btn--sm" data-prev>◀ Önceki bölüm</button><button class="btn btn--sm btn--accent" data-next>Sonraki bölüm ▶</button></div>`);
-      if (toc) toc.insertAdjacentHTML("beforeend", `<a href="#${s.id}" data-sec="${s.id}"><span class="tick"></span><span>${esc(h ? h.textContent.replace(/^\d+/, "").replace(/~\d+ dk$/, "").trim() : s.id)}</span></a>`);
+        '<div class="lsec__done"><button class="btn btn--sm" data-done>✓ Anladım, işaretle</button></div>');
     });
 
     function paint() {
@@ -318,120 +283,27 @@
         s.classList.toggle("is-done", on);
         const btn = s.querySelector("[data-done]");
         if (btn) btn.textContent = on ? "✓ Tamamlandı" : "✓ Anladım, işaretle";
-        const a = toc && toc.querySelector(`[data-sec="${s.id}"]`);
-        if (a) a.classList.toggle("is-done", on);
       });
       const pct = secs.length ? Math.round((100 * done.size) / secs.length) : 0;
       if (bar) bar.style.width = pct + "%";
       store.set(`${course}/${slug}/progress`, { done: done.size, total: secs.length });
     }
 
-    let current = 0;
-    function setCurrent(k) {
-      current = Math.max(0, Math.min(secs.length - 1, k));
-      secs.forEach((s, j) => s.classList.toggle("is-current", j === current));
-      if (document.body.classList.contains("focus")) window.scrollTo({ top: article.offsetTop - 70, behavior: "smooth" });
-    }
-
     article.addEventListener("click", (e) => {
-      const s = e.target.closest("section.lsec");
-      if (!s) return;
-      const k = secs.indexOf(s);
-      if (e.target.closest("[data-done]")) {
-        done.has(s.id) ? done.delete(s.id) : done.add(s.id);
-        store.set(doneKey, Array.from(done));
-        paint();
-      }
-      if (e.target.closest("[data-next]")) { done.add(s.id); store.set(doneKey, Array.from(done)); paint(); setCurrent(k + 1); }
-      if (e.target.closest("[data-prev]")) setCurrent(k - 1);
+      const btn = e.target.closest("[data-done]");
+      if (!btn) return;
+      const s = btn.closest("section.lsec");
+      done.has(s.id) ? done.delete(s.id) : done.add(s.id);
+      store.set(doneKey, Array.from(done));
+      paint();
     });
 
-    // scrollspy
-    if (toc && "IntersectionObserver" in window) {
-      const io = new IntersectionObserver((es) => {
-        es.forEach((en) => {
-          if (en.isIntersecting) {
-            toc.querySelectorAll("a").forEach((a) => a.classList.toggle("is-active", a.dataset.sec === en.target.id));
-            if (!document.body.classList.contains("focus")) current = secs.indexOf(en.target);
-          }
-        });
-      }, { rootMargin: "-30% 0px -60% 0px" });
-      secs.forEach((s) => io.observe(s));
-    }
-    if (toc) toc.addEventListener("click", (e) => {
-      const a = e.target.closest("a[data-sec]");
-      if (a && document.body.classList.contains("focus")) { e.preventDefault(); setCurrent(secs.findIndex((s) => s.id === a.dataset.sec)); }
-    });
-
-    const fbtn = document.querySelector("[data-focus]");
-    if (fbtn) fbtn.addEventListener("click", () => {
-      const on = document.body.classList.toggle("focus");
-      fbtn.textContent = on ? "☰ Tüm bölümler" : "◎ Odak modu";
-      if (on) {
-        const firstOpen = secs.findIndex((s) => !done.has(s.id));
-        setCurrent(firstOpen === -1 ? current : firstOpen);
-      }
-      store.set("focus", on);
-    });
-    if (store.get("focus", false) && fbtn) fbtn.click();
-
-    document.querySelectorAll(".pomo-slot").forEach(pomodoro);
     article.querySelectorAll(".quiz").forEach((q) => initQuiz(q, course, slug));
-
-    // Retrieval first: the section's first question opens the section, the
-    // explanation stays blurred until it is answered (or skipped).
-    const tools = document.querySelector(".toc__tools");
-    const moved = [];
-    function lockSections(on) {
-      moved.forEach(({ q, mark }) => mark.parentNode.insertBefore(q, mark));
-      moved.length = 0;
-      article.querySelectorAll(".tryfirst-note").forEach((n) => n.remove());
-      secs.forEach((s) => s.classList.remove("is-locked"));
-      if (!on) return;
-      secs.forEach((s) => {
-        const q = s.querySelector(".quiz");
-        if (!q || done.has(s.id) || q.classList.contains("is-answered")) return;
-        const h = s.querySelector("h2");
-        const mark = document.createComment("quiz-home");
-        q.parentNode.insertBefore(mark, q);
-        h.insertAdjacentElement("afterend", q);
-        q.insertAdjacentHTML("beforebegin", '<p class="tryfirst-note">Önce bu soruyu dene. Bilmiyorsan tahmin et; yanlış cevap da öğrenmeye yarar. Cevaplayınca anlatım açılır. <button class="btn btn--sm" data-unlock>Atla</button></p>');
-        moved.push({ q, mark });
-        s.classList.add("is-locked");
-      });
-    }
-    article.addEventListener("lab:answered", (e) => {
-      const s = e.target.closest("section.lsec");
-      if (s) s.classList.remove("is-locked");
-    });
-    article.addEventListener("click", (e) => {
-      if (e.target.closest("[data-unlock]")) e.target.closest("section.lsec").classList.remove("is-locked");
-    });
-    if (tools) {
-      tools.insertAdjacentHTML("afterbegin",
-        `<button class="btn btn--sm btn--accent" data-juststart>▶ Sadece başla (2 dk)</button>
-         <button class="btn btn--sm" data-tryfirst></button>
-         <a class="btn btn--sm" href="practice.html?mode=queue" data-queue-link>↻ Tekrar kuyruğu</a>
-         <a class="btn btn--sm" href="practice.html?mode=mixed">⇄ Karışık test</a>`);
-      const tf = tools.querySelector("[data-tryfirst]");
-      const paintTf = (on) => { tf.textContent = on ? "✎ Önce dene: açık" : "✎ Önce dene: kapalı"; };
-      let tfOn = store.get("tryfirst", true);
-      paintTf(tfOn); lockSections(tfOn);
-      tf.addEventListener("click", () => { tfOn = !tfOn; store.set("tryfirst", tfOn); paintTf(tfOn); lockSections(tfOn); });
-      const ql = tools.querySelector("[data-queue-link]");
-      const paintQ = () => { const c = queueCounts(course); ql.textContent = c.due ? `↻ Tekrar kuyruğu (${c.due})` : "↻ Tekrar kuyruğu"; };
-      paintQ(); document.addEventListener("lab:queue", paintQ);
-      const go = () => justStart(() => {
-        const first = secs.find((s) => !done.has(s.id)) || secs[0];
-        if (first) first.scrollIntoView({ behavior: "smooth" });
-      });
-      tools.querySelector("[data-juststart]").addEventListener("click", go);
-      if (new URLSearchParams(location.search).get("start") === "1") setTimeout(go, 300);
-    }
 
     // previous / next lesson
     if (manifest) {
       const list = manifest.lessons.filter((l) => l.status !== "soon");
+      renderCourseTopics(list, slug);
       const idx = list.findIndex((l) => l.slug === slug);
       const foot = document.querySelector(".lesson-foot");
       if (foot && idx !== -1) {
@@ -440,23 +312,8 @@
           (prev ? `<a class="btn" href="${prev.slug}.html">◀ ${esc(prev.title)}</a>` : `<a class="btn" href="./">◀ Ders sayfası</a>`) +
           (next ? `<a class="btn btn--accent" href="${next.slug}.html">${esc(next.title)} ▶</a>` : `<a class="btn btn--accent" href="./">Ders sayfası ▶</a>`);
       }
-      store.set(`${course}/last`, slug);
     }
     paint();
-
-    // "Kaldığın yer" banner: jump back to the first unfinished section.
-    const doneHere = secs.filter((s) => done.has(s.id)).length;
-    if (doneHere > 0 && doneHere < secs.length) {
-      const next = secs.find((s) => !done.has(s.id));
-      const title = (next.querySelector("h2") || {}).textContent || "";
-      article.insertAdjacentHTML("afterbegin",
-        `<div class="resume"><span><b>Kaldığın yer:</b> ${esc(title.replace(/^\d+/, "").replace(/~\d+ dk$/, "").trim())}</span>
-          <span><a class="btn btn--sm btn--accent" href="#${next.id}" data-resume>Devam et ↓</a> <button class="btn btn--sm" data-resume-x aria-label="Kapat">×</button></span></div>`);
-      article.querySelector("[data-resume-x]").addEventListener("click", (e) => e.target.closest(".resume").remove());
-      article.querySelector("[data-resume]").addEventListener("click", (e) => {
-        if (document.body.classList.contains("focus")) { e.preventDefault(); setCurrent(secs.indexOf(next)); }
-      });
-    }
 
     // Self-check summary at the end of the page, per section.
     const foot = document.querySelector(".lesson-foot");
@@ -473,11 +330,11 @@
           const a = qs.filter((q) => q.id in res).length;
           const f = qs.filter((q) => first[q.id] === true).length;
           total += qs.length; answered += a; firstOk += f;
-          const t = ((s.querySelector("h2") || {}).textContent || "").replace(/^\d+/, "").replace(/~\d+ dk$/, "").trim();
+          const t = s.querySelector("h2")?.textContent.trim() || s.id;
           return `<tr><td><a href="#${s.id}">${esc(t)}</a></td><td>${a} / ${qs.length}</td><td>${f}</td></tr>`;
         }).join("");
         box.innerHTML = `<div class="box box--rule"><span class="box__label">Kendini dene özeti</span>
-          <p><b>${answered} / ${total}</b> soru cevaplandı, <b>${firstOk}</b> tanesi ilk denemede doğru. Yanlışların tekrar kuyruğunda seni bekliyor.</p>
+          <p><b>${answered} / ${total}</b> soru cevaplandı, <b>${firstOk}</b> tanesi ilk denemede doğru.</p>
           <div class="table-wrap"><table><tr><th>Bölüm</th><th>Cevaplanan</th><th>İlk denemede doğru</th></tr>${rows}</table></div></div>`;
       };
       paintSummary();
@@ -486,63 +343,6 @@
     renderMath(article);
     const head = document.querySelector(".lesson-head");
     if (head) renderMath(head);
-  }
-
-  /* ── Course page ── */
-  function initCourse(root) {
-    const course = root.dataset.course;
-    const m = (window.LAB_COURSES || {})[course];
-    if (!m) return;
-    const grid = root.querySelector("[data-units]");
-    let totalDone = 0, totalSecs = 0, firstOpen = null;
-    const units = [];
-    m.lessons.forEach((l) => {
-      let u = units.find((x) => x.name === l.unit);
-      if (!u) units.push(u = { name: l.unit, items: [] });
-      u.items.push(l);
-    });
-    grid.innerHTML = units.map((u) => `
-      <div class="unit"><h2>${esc(u.name)}</h2><span>${u.items.length} konu</span></div>
-      <div class="cards">${u.items.map((l, k) => {
-        const p = store.get(`${course}/${l.slug}/progress`, { done: 0, total: 0 });
-        const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
-        if (l.status !== "soon") { totalDone += p.done; totalSecs += p.total || l.sections || 0; if (!firstOpen && pct < 100) firstOpen = l; }
-        const state = l.status === "soon" ? "Yakında" : pct === 100 ? "Tamamlandı" : pct > 0 ? `%${pct}` : "Başlanmadı";
-        return `<a class="lcard${pct === 100 ? " is-done" : ""}${l.status === "soon" ? " is-soon" : ""}" href="${l.slug}.html">
-          <div class="lcard__top"><span>${esc(l.lecture)}</span><span>${l.min} dk</span></div>
-          <h3>${esc(l.title)}</h3>
-          <p>${esc(l.desc)}</p>
-          <div>${(l.tags || []).map((t) => `<span class="chip${/sınav|vize|final|exam/i.test(t) ? " chip--exam" : ""}">${esc(t)}</span>`).join(" ")}</div>
-          <div class="lcard__bar"><i style="width:${pct}%"></i></div>
-          <div class="lcard__meta"><span>${state}</span><span>${p.total || l.sections || "?"} bölüm</span></div>
-        </a>`;
-      }).join("")}</div>`).join("");
-
-    const set = (sel, v) => { const e = root.querySelector(sel); if (e) e.textContent = v; };
-    set("[data-stat-progress]", totalSecs ? `%${Math.round(100 * totalDone / totalSecs)}` : "%0");
-    set("[data-stat-lessons]", m.lessons.filter((l) => l.status !== "soon").length);
-    const qb = root.querySelector("[data-queue-btn]");
-    if (qb) { const c = queueCounts(course); if (c.due) qb.textContent = `↻ Tekrar kuyruğu (${c.due})`; }
-    const js = root.querySelector("[data-juststart]");
-    const nextBtn = root.querySelector("[data-next-lesson]");
-    if (js) js.addEventListener("click", () => { if (nextBtn) location.href = nextBtn.getAttribute("href") + "?start=1"; });
-    const last = store.get(`${course}/last`, null);
-    const target = firstOpen || m.lessons[0];
-    if (nextBtn && target) { nextBtn.href = target.slug + ".html"; nextBtn.textContent = (last ? "Kaldığın yerden: " : "Başla: ") + target.title + " ▶"; }
-    const examBox = root.querySelector("[data-exam-stat]");
-    if (m.exam && examBox && new Date(m.exam.date) > new Date()) {
-      examBox.hidden = false;
-      const lab = root.querySelector("[data-exam-label]");
-      if (lab) lab.textContent = `${m.exam.name} için kalan${m.exam.label ? ` (${m.exam.label})` : ""}`;
-      const el = root.querySelector("[data-stat-exam]");
-      const tick = () => {
-        const ms = new Date(m.exam.date) - new Date();
-        if (ms <= 0) { examBox.hidden = true; return; }
-        const h = Math.floor(ms / 3.6e6);
-        el.textContent = h >= 48 ? `${Math.floor(h / 24)} gün ${h % 24} sa` : `${h} sa ${Math.floor(ms / 6e4) % 60} dk`;
-      };
-      if (el) { tick(); setInterval(tick, 30000); }
-    }
   }
 
   /* ── Theme: an inline script in <head> sets data-theme before paint; this adds the navbar toggle.
@@ -584,8 +384,6 @@
     initTheme();
     const article = document.querySelector("article.lesson[data-lesson]");
     if (article) initLesson(article);
-    const course = document.querySelector("[data-course-page]");
-    if (course) initCourse(course);
     const practice = document.querySelector("[data-practice]");
     if (practice) initPractice(practice);
   });

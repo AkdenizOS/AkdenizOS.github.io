@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 L17 · Gale–Shapley tekliflerini izle, engelleyici çiftleri bul ve kararlılığı kanıtla." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Kararlı eşleşme ve Gale–Shapley · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .matching-trace .is-reading > * { background: var(--info-bg); }
+    .matching-trace tbody th { background: transparent; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana menü"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L17</span><span class="src">~37 dk · 8 bölüm</span></div>
+          <h1>Kararlı eşleşme ve Gale–Shapley</h1>
+          <p class="lead">Aylin ile Ece, kendilerine verilen eşleşmeler yerine birlikte çalışmayı istiyor. Bu tercih, iki eşleşmeyi nasıl etkiler?</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="stable-matching">
+
+<section class="lsec" id="blocking-pair" data-min="4">
+  <h2>İki kişi neden eşleşmeden ayrılmak ister?</h2>
+  <div class="quiz" id="q-stable-opening">
+    <p class="quiz__q">Aylin, Z kurumuna yerleşti. X’in sorumlusu Ece, Baran’la eşleşti. Aylin, Z yerine X’te çalışmayı istiyor. Ece de Baran yerine Aylin’le çalışmayı istiyor. İkisi de mevcut eşleşmesini değiştirmek ister mi?</p>
+    <button class="quiz__opt" data-correct>Evet, ikisi de birbiriyle eşleşmeyi tercih eder.<span class="why">Aylin, X’i Z’den üstte görüyor. Ece, Aylin’i Baran’dan üstte görüyor.</span></button>
+    <button class="quiz__opt">Baran’ın ve Z’nin sıralamasını da bilmek gerekir.<span class="why">Karar için Aylin’in ve Ece’nin kendi eşlerine göre kimi daha çok istediğine bakarız.</span></button>
+  </div>
+  <p>Birbirleriyle eşleşmemiş iki kişi, birbirini kendi eşine tercih ediyorsa bir <strong>engelleyici çift</strong> (blocking pair) oluşturur. Engelleyici çifti olmayan eşleşmeye <strong>kararlı eşleşme</strong> (stable matching) denir.</p>
+  <p>Aynı örneği üç aday ve üç kurumla tamamlayalım. Ece’nin sıralamasını tabloda X’in satırında görebilirsin. Her kurumun bir yeri var. Adaylar bütün kurumları, kurumlar bütün adayları en çok istediklerinden başlayarak sıralıyor. Listelerde eşitlik yok. Genel durumda her tarafta $n$ katılımcı var.</p>
+  <div class="table-wrap">
+    <table id="matching-preferences">
+      <caption>Adayların ve kurumların tercih sıraları</caption>
+      <thead><tr><th scope="col">Katılımcı</th><th scope="col">1. tercih</th><th scope="col">2. tercih</th><th scope="col">3. tercih</th></tr></thead>
+      <tbody>
+        <tr data-side="candidate"><th scope="row">Aylin</th><td>Y</td><td>X</td><td>Z</td></tr>
+        <tr data-side="candidate"><th scope="row">Baran</th><td>X</td><td>Y</td><td>Z</td></tr>
+        <tr data-side="candidate"><th scope="row">Can</th><td>X</td><td>Y</td><td>Z</td></tr>
+        <tr data-side="institution"><th scope="row">X</th><td>Aylin</td><td>Can</td><td>Baran</td></tr>
+        <tr data-side="institution"><th scope="row">Y</th><td>Can</td><td>Aylin</td><td>Baran</td></tr>
+        <tr data-side="institution"><th scope="row">Z</th><td>Baran</td><td>Can</td><td>Aylin</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Aylin–Z, Baran–X, Can–Y eşleşmesini düşün. Aylin, X’i Z’ye tercih ediyor. X de Aylin’i Baran’a tercih ediyor. Böylece Aylin ile X bir engelleyici çift.</p>
+  <p class="src">Tercih tablosu, katılımcı adları uyarlanarak alınmıştır. <a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture17-notes.pdf#page=2">Stanford CS161 Winter 2026, L17 ders notları, Örnek 2</a></p>
+</section>
+
+<section class="lsec" id="deferred-acceptance" data-min="6">
+  <h2>Bir teklifi tut, reddet veya eşini değiştir</h2>
+  <p><strong>Gale–Shapley</strong> algoritmasında bir taraf teklif eder, öbür taraf teklif alır. Adaylar teklif ediyorsa her adımda boşta olan bir aday, listesindeki henüz denemediği en üst sıradaki kuruma teklif eder. Kurum üç durumdan birine göre karar verir.</p>
+  <ol>
+    <li>Yeri boşsa yeni adayı geçici olarak tutar.</li>
+    <li>Tuttuğu adayı daha çok istiyorsa yeni teklifi reddeder. Teklif eden aday boşta kalır.</li>
+    <li>Yeni adayı daha çok istiyorsa onu tutar. Bıraktığı aday yeniden boşta kalır.</li>
+  </ol>
+  <p>Boşta kalan aday, sıradaki teklifinde listesinde kaldığı yerden devam eder. Geçici eşler algoritma bitince kesinleşir. Geçici eşlerin değişebilmesi nedeniyle yönteme <strong>ertelenmiş kabul</strong> (deferred acceptance) denir.</p>
+  <div class="box box--intuition"><span class="box__label">Ret neden kalıcı?</span>
+    <p>X, Baran’ı Can için bıraktığında Baran yeniden teklif etse bile X’in fikri değişmez. X’in tuttuğu aday Can’dır ya da X’in Can’dan daha çok istediği biridir. X’teki eş bir daha Baran’dan kötü bir sıraya düşmez.</p>
+    <p>Yöntemi tersine kurarsan bu garanti kaybolur. Örneğin X ilk teklifi kesin kabul etseydi Baran’ı tutmaya devam ederdi. Aylin Y’de kalır, Can Y tarafından reddedilip Z’ye giderdi. Can X’i Z’den, X de Can’ı Baran’dan üstte tutar. Can ile X engelleyici çift olurdu.</p>
+  </div>
+  <div class="quiz" id="q-stable-displacement">
+    <p class="quiz__q">X, Baran’ı tutuyor. Can, X’e teklif ederse X’in listesinde hangi sıraya bakarsın ve kim boşta kalır?</p>
+    <button class="quiz__opt">Can boşta kalır, çünkü Baran daha erken teklif etti.<span class="why">Teklifin geliş saati kararı belirlemez. X kendi listesinde Can’ı Baran’dan üstte tutuyor.</span></button>
+    <button class="quiz__opt" data-correct>Baran boşta kalır, çünkü X, Can’ı Baran’a tercih ediyor.<span class="why">X, 2. sıradaki Can’ı tutar. Baran sonraki teklifini kendi listesindeki Y’ye yapar.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="proposal-trace" data-min="5">
+  <h2>Adayların beş teklifini izle</h2>
+  <p>Boştaki adayları başta Aylin, Baran, Can sırasına koy. Reddedilen veya geçici eşi tarafından bırakılan adayı sıranın sonuna ekle. Her adımda listede hangi tercihin sırada olduğunu ve kurumun kimi tuttuğunu kontrol et.</p>
+  <div id="candidate-proposals"></div>
+  <details class="reveal"><summary>İzi metin olarak oku</summary><div>
+    <ol>
+      <li>Aylin → Y. Y boş olduğu için Aylin’i tutar.</li>
+      <li>Baran → X. X boş olduğu için Baran’ı tutar.</li>
+      <li>Can → X. X, Can’ı Baran’dan üstte sıralar. Can’ı tutar, Baran yeniden boşta kalır.</li>
+      <li>Baran → Y. Y, Aylin’i Baran’dan üstte sıralar. Aylin’i tutmaya devam eder.</li>
+      <li>Baran → Z. Z boş olduğu için Baran’ı tutar. Boşta aday kalmaz.</li>
+    </ol>
+    <p>Sonuç Aylin–Y, Baran–Z, Can–X.</p>
+  </div></details>
+  <div class="quiz" id="q-stable-next-offer">
+    <p class="quiz__q">Y, Baran’ın teklifini reddettikten sonra Baran kime teklif eder?</p>
+    <button class="quiz__opt">X’e bir kez daha teklif eder.<span class="why">Bir aday aynı kuruma iki kez teklif etmez. Baran X’i ve Y’yi denedi.</span></button>
+    <button class="quiz__opt" data-correct>Z’ye teklif eder.<span class="why">Baran listesinden X ve Y’yi geçti. Denemediği sıradaki kurum Z.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="termination" data-min="4">
+  <h2>En çok kaç teklif olur?</h2>
+  <p>Baran üç kuruma da birer kez teklif etti. Her adayın deneyeceği kurum sayısı en çok $n$. $n$ adayın toplam teklif sayısı en çok $n^2$. Bu tabloda üst sınır $3^2=9$ ve algoritma 5 teklifte bitti.</p>
+  <p>Bir kurum ilk teklifini tuttuktan sonra yeri bir daha boşalmaz. Yeni birini ancak tuttuğu adayın yerine alır. Boştaki bir aday bütün kurumlarca reddedilmiş olsaydı $n$ kurumun her biri başka bir adayı tutuyor olurdu. Geriye yalnızca $n-1$ aday kaldığı için bu mümkün değil. Dolayısıyla teklif edecek kurum bulamayan boştaki bir aday kalmaz. Algoritma bütün adaylar eşleşince biter.</p>
+  <p>Her kurumun aday sıralarını bir tabloya kaydet. Böylece her kararda iki sıraya sabit zamanda bakabilirsin. Sıradaki tercih için her adayın listesinde bir indis tut. Boş aday listesini de sabit zamanda ekleme ve çıkarma yapabileceğin bir kuyrukla yönet. Bu uygulama, sıralama tablosunu kurmak dahil $O(n^2)$ zaman alır.</p>
+  <div class="quiz" id="q-stable-filled">
+    <p class="quiz__q">Bir kurum tuttuğu adayı bıraktıysa o adımın sonunda kurumda kaç kişi tutulur?</p>
+    <button class="quiz__opt" data-correct>Bir kişi.<span class="why">Kurum, tuttuğu adayı daha çok istediği bir adayla aynı adımda değiştirir.</span></button>
+    <button class="quiz__opt">Hiç kimse.<span class="why">Boşta kalan kişi bırakılan adaydır. Kurum yeni adayı tutar.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="stability-proof" data-min="4">
+  <h2>Engelleyici çift kalmadığını kanıtla</h2>
+  <p>Baran, son eşi Z’den önce X’i denedi. X, Baran’ı Can için bıraktı. X, Can’ı ancak daha çok istediği biri için bırakabileceğinden algoritma sonunda Baran’ı mevcut eşine tercih edemez.</p>
+  <div class="box box--rule"><span class="box__label">Kararlılık kanıtı</span>
+    <ol>
+      <li>Bir adayın son eşinden daha çok istediği herhangi bir kurumu seç. Aday listeyi sırayla gezdiği için ona mutlaka teklif etmiştir.</li>
+      <li>Kurum ya teklifi geldiği anda reddetmiş ya da adayı sonradan bırakmıştır. Her iki durumda da o anda daha çok istediği bir adayı tutmuştur.</li>
+      <li>Kurumun tuttuğu aday yalnızca daha iyiye gidebilir. Bu yüzden kurum, son eşini teklif eden adaya tercih eder. İkisi engelleyici çift oluşturamaz.</li>
+    </ol>
+  </div>
+  <div class="quiz" id="q-stable-proof">
+    <p class="quiz__q">Baran, Y’yi son eşi Z’ye tercih ediyor. Baran ile Y neden engelleyici çift oluşturmaz?</p>
+    <button class="quiz__opt">Baran, Y’nin sırasına hiç gelmedi.<span class="why">Baran önce X’e, sonra Y’ye, en son Z’ye teklif etti.</span></button>
+    <button class="quiz__opt" data-correct>Y, son eşi Aylin’i Baran’a tercih ediyor.<span class="why">Baran bu değişimi ister. Y, Aylin’i Baran’dan üstte tuttuğu için değişimi istemez.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="proposal-side" data-min="4">
+  <h2>Bu kez kurumlar teklif etsin</h2>
+  <p>Aynı tercih tablosunda teklif eden tarafı değiştir. Artık boşta olan kurum sırasındaki ilk denenmemiş adayı seçer. Aday kendi listesine göre elindeki en iyi teklifi tutar.</p>
+  <div id="institution-proposals"></div>
+  <details class="reveal"><summary>İzi metin olarak oku</summary><div>
+    <p>X, Aylin’e teklif eder. Y, Can’a teklif eder. Z, Baran’a teklif eder. Adayların hiçbiri iki teklif almaz, üçü de ilk gelen teklifi tutar. Sonuç Aylin–X, Baran–Z, Can–Y.</p>
+  </div></details>
+  <p>İki çalıştırma da kararlı, fakat eşleri farklı. Aylin ve Can, adaylar teklif ettiğinde listelerindeki ilk kuruma kavuşur. Kurumlar teklif ettiğinde X ve Y listelerindeki ilk adayı alır. Baran ve Z iki sonuçta da eşleşir.</p>
+  <div class="quiz" id="q-stable-reverse">
+    <p class="quiz__q">Kurumlar teklif ettiğinde X’in son eşi kim olur?</p>
+    <button class="quiz__opt">Can<span class="why">Can, adaylar teklif ettiğinde X ile eşleşir. Kurumlar teklif ettiğinde X’in ilk tercihi Aylin’dir.</span></button>
+    <button class="quiz__opt" data-correct>Aylin<span class="why">X, Aylin’e teklif eder. Y, Can’a ve Z, Baran’a teklif ettiği için Aylin yalnızca X’ten teklif alır ve onu tutar.</span></button>
+  </div>
+  <div class="box box--example"><span class="box__label">Kararlılık ve toplam puan</span>
+    <p>Aylin–Z, Baran–X ve Can–Y çiftlerine 2’şer, diğer çiftlere 1’er puan ver. En yüksek toplam 6 ve bunu ilk incelediğimiz eşleşme sağlıyor. Aylin ile X bu eşleşmede bir engelleyici çift. Toplam puanı en büyük yapan eşleşmeyi hesaplamak ve engelleyici çifti olmayan bir eşleşme bulmak farklı hedeflerdir.</p>
+  </div>
+</section>
+
+<section class="lsec" id="proposer-optimality" data-min="5">
+  <h2>Teklif eden taraf hangi anlamda en iyi eşi alır?</h2>
+  <p>İki tarafta da $n$ katılımcı ve tam, eşitlik içermeyen listeler varsa Gale–Shapley sonucu <strong>teklif eden taraf için optimaldir</strong> (proposer-optimal). Her teklif eden, kendisiyle herhangi bir kararlı eşleşmede eşleşebilecek kişiler arasından en çok istediği kişiyi alır. Örneğin iki çalıştırmada da Z ile eşleşen Baran’ın ilk tercihi X. Teorem, X veya Y ile eşleştiği kararlı bir sonuç bulunmadığını söylüyor.</p>
+  <details class="reveal"><summary>En iyi kararlı eşin neden garanti olduğunu göster</summary><div>
+    <ol>
+      <li>Kararlı bir eşleşmede birlikte olabilen bir çiftin algoritmada retle ayrıldığını varsayalım. Böyle bir çiftin ayrıldığı ilk adıma bak. Reddedilen aday $a$, kurum $K$ ve kurumun tuttuğu daha çok istediği aday $b$ olsun. $a$ ile $K$’nin eş olduğu bir kararlı eşleşme seç.</li>
+      <li>$b$, $K$’ye teklif etmeden önce daha çok istediği bütün kurumlara teklif etmiş ve hepsinden ret almıştır. Bu retlerin hepsi seçtiğimiz adımdan önce oldu. Dolayısıyla bu kurumların hiçbiri $b$’nin seçtiğimiz kararlı eşleşmedeki eşi olamaz.</li>
+      <li>Seçtiğimiz eşleşmede $K$, $a$ ile eş. O halde $b$, $K$’yi kendi eşine tercih eder. $K$ de $b$’yi $a$’ya tercih eder. Böylece seçtiğimiz kararlı eşleşmede bir engelleyici çift bulmuş olduk. Çelişki.</li>
+    </ol>
+    <p>Demek ki bir kararlı eşleşmede eş olabilen hiçbir çift algoritmada retle ayrılmaz. Her aday tercih sırasıyla teklif ettiğinden, sonucunda alabileceği en iyi kararlı eşe ulaşır. Aynı kanıt, kurumlar teklif edince onlar için de geçerli.</p>
+  </div></details>
+  <div class="quiz" id="q-stable-optimal">
+    <p class="quiz__q">Adaylar teklif ederken Baran üçüncü tercihini aldı. Teklif eden taraf için optimal olma özelliği buradan hangi sonucu verir?</p>
+    <button class="quiz__opt">Baran başka bir teklif sırasıyla mutlaka X’i alır.<span class="why">Baran, herhangi bir kararlı eşleşmedeki en iyi eşini alır. X’e ulaşmak için teklif sırasını değiştirmek bunu değiştirmez.</span></button>
+    <button class="quiz__opt" data-correct>Baran, kararlı bir eşleşmede X veya Y ile eşleşemez.<span class="why">X veya Y ile eşleştiği kararlı bir sonuç olsaydı adaylar teklif ederken Baran’ın en iyi kararlı eşi Z olamazdı.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="final-check" data-min="5">
+  <h2>Son kontrol · yeni tercih listeleriyle çöz</h2>
+  <div class="box box--example"><span class="box__label">Lab alıştırması</span>
+    <p>Deniz ve Ekin’in ikisi de önce U’ya, sonra V’ye gitmek istiyor. U, Ekin’i Deniz’e tercih ediyor. V, Deniz’i Ekin’e tercih ediyor. Deniz ilk teklifi yapsın. Teklifleri yaz, ardından Deniz ile U’nun engelleyici çift olup olmadığını kontrol et.</p>
+  </div>
+  <div class="quiz" id="q-stable-final">
+    <p class="quiz__q">Adaylar teklif ettiğinde hangi sonuç çıkar?</p>
+    <button class="quiz__opt">Deniz–U, Ekin–V. İlk tutulan aday yerini korur.<span class="why">U, Deniz’i geçici olarak tutar. Ekin teklif edince U daha çok istediği Ekin’e geçer.</span></button>
+    <button class="quiz__opt">Deniz–V, Ekin–U. Deniz ve U bir engelleyici çifttir.<span class="why">Deniz U’yu V’ye tercih eder. U ise Ekin’i Deniz’e tercih ettiği için çift oluşmaz.</span></button>
+    <button class="quiz__opt" data-correct>Deniz–V, Ekin–U. Deniz ve U bir engelleyici çift oluşturmaz.<span class="why">U, Deniz yerine Ekin’i tutar. Deniz sonraki teklifinde V ile eşleşir. U, son eşi Ekin’i tercih eder.</span></button>
+  </div>
+  <details class="hint"><summary>İpucu</summary><div>Deniz ve Ekin aynı kuruma teklif eder. U’nun kimi tuttuğuna ve boştaki adayın listesinde sırada ne olduğuna bak.</div></details>
+  <details class="reveal"><summary>Çözümü göster</summary><div><p>Deniz → U, Ekin → U, Deniz → V. U ilk adımda Deniz’i tutar, sonra Ekin’i görünce Deniz’i bırakır. V, Deniz’i tutar.</p><p>Deniz U’yla eşleşmeyi ister, U ise Ekin’i tercih eder. Ekin zaten ilk tercihi U’da olduğu için V’yle eşleşmek istemez. Engelleyici çift kalmadığından sonuç kararlıdır.</p></div></details>
+</section>
+
+          <p class="src">Ders kaynakları · <a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture17-notes.pdf">Stanford CS161 Winter 2026, L17 ders notları</a> · <a href="https://github.com/AkdenizOS/CSE-301-Algorithms/blob/main/lectures/17-stable-matchings-and-gale-shapley.md">AkdenizOS CSE 301, L17 çalışma planı</a></p>
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(function () {
+  "use strict";
+
+  const preferences = { candidate: new Map(), institution: new Map() };
+  document.querySelectorAll("#matching-preferences tbody tr").forEach((row) => {
+    const [name, ...choices] = Array.from(row.cells, (cell) => cell.textContent);
+    preferences[row.dataset.side].set(name, choices);
+  });
+
+  function proposalFrames(offerLists, receiverLists) {
+    const free = [...offerLists.keys()];
+    const nextChoice = new Map(free.map((name) => [name, 0]));
+    const held = new Map();
+    const ranks = new Map(Array.from(receiverLists, ([name, choices]) => [
+      name, new Map(choices.map((choice, i) => [choice, i]))
+    ]));
+    const frames = [{ free: [...free], held: new Map(), caption: "Herkes boşta. Sıranın başındaki katılımcı ilk tercihine teklif eder." }];
+
+    for (let i = 0; i < free.length; i++) {
+      const proposer = free[i];
+      const choice = nextChoice.get(proposer);
+      const receiver = offerLists.get(proposer)[choice];
+      const current = held.get(receiver);
+      const rank = ranks.get(receiver);
+      nextChoice.set(proposer, choice + 1);
+      let decision;
+
+      if (!current) {
+        held.set(receiver, proposer);
+        decision = `${receiver} boş. ${proposer} ile geçici olarak eşleşir.`;
+      } else if (rank.get(proposer) < rank.get(current)) {
+        held.set(receiver, proposer);
+        free.push(current);
+        decision = `${receiver}, ${proposer} (${rank.get(proposer) + 1}. tercih) ile geçici olarak eşleşir. ${current} (${rank.get(current) + 1}. tercih) yeniden boşta.`;
+      } else {
+        free.push(proposer);
+        decision = `${receiver}, ${current} (${rank.get(current) + 1}. tercih) ile eşleşmesini korur. ${proposer} (${rank.get(proposer) + 1}. tercih) reddedilir.`;
+      }
+
+      frames.push({
+        free: free.slice(i + 1), held: new Map(held), receiver,
+        caption: `<strong>${proposer} → ${receiver}</strong> (${choice + 1}. tercih). ${decision}${i + 1 === free.length ? " Boşta kimse kalmadı. Eşler kesinleşti." : ""}`
+      });
+    }
+
+    return frames;
+  }
+
+  function showProposals(id, title, offerLists, receiverLists) {
+    Lab.stepper(document.getElementById(id), {
+      title,
+      interval: 2200,
+      frames: proposalFrames(offerLists, receiverLists),
+      render(frame, index, stage) {
+        const rows = Array.from(receiverLists, ([receiver]) => `
+          <tr${receiver === frame.receiver ? ' class="is-reading"' : ""}>
+            <th scope="row">${receiver}</th>
+            <td>${frame.held.get(receiver) ?? "Boş"}</td>
+            <td>${receiver === frame.receiver ? "Bu adımda teklif aldı" : ""}</td>
+          </tr>`).join("");
+        stage.innerHTML = `<div class="matching-trace">
+          <p>Boşta olanların sırası <strong>${frame.free.join(", ") || "Kimse kalmadı"}</strong></p>
+          <table>
+            <thead><tr><th scope="col">Teklif alan</th><th scope="col">Tuttuğu kişi</th><th scope="col">Bu adım</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+      }
+    });
+  }
+
+  showProposals("candidate-proposals", "Adaylar teklif ediyor", preferences.candidate, preferences.institution);
+  showProposals("institution-proposals", "Kurumlar teklif ediyor", preferences.institution, preferences.candidate);
+})();
+</script>
+</body>
+</html>

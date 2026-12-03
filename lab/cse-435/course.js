@@ -28,6 +28,8 @@ window.LAB_COURSES["cse-435"] = {
     { slug: "pumping-cfl", unit: "Context-free languages", lecture: "Sipser 2.3", title: "CFL pumping lemma ile 'context-free değildir' ispatı", min: 65, sections: 12, status: "open",
       desc: "Parse tree'de tekrar eden variable, Theorem 2.34, vxy penceresiyle durum analizi, ww ve palindromlar, 2024 P5 ve closure.", tags: ["Her vizede", "P5"] },
     { slug: "midterm-strategy", unit: "Tekrar", lecture: "Part 1", title: "Dil sınıflandırma ve vize stratejisi", min: 63, sections: 12, status: "open",
-      desc: "Beş soru beş yöntem, 90 dakikalık zaman planı, regular / context-free / ötesi sınıflandırma antrenmanı ve deneme sınavı yönergesi.", tags: ["Vize öncesi"] }
+      desc: "Beş soru beş yöntem, 90 dakikalık zaman planı, regular / context-free / ötesi sınıflandırma antrenmanı ve deneme sınavı yönergesi.", tags: ["Vize öncesi"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "Final", title: "Final çalışma dersi", min: 61, sections: 11, status: "open",
+      desc: "Dil sınıfını bağlamdan çıkar, makineyi kur veya kanıtı adım adım yaz." }
   ]
 };

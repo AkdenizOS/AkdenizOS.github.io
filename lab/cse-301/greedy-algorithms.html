@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 L14 · Greedy seçimler, değiş tokuş kanıtı, iş sıralama ve Huffman kodlaması." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Greedy algoritmalar · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .greedy-trace .is-reading > * { background: var(--info-bg); }
+    .greedy-trace tbody th { background: transparent; }
+    .greedy-exam-paper { margin: var(--sp-3) 0; }
+    .greedy-exam-paper img {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 1015px;
+      height: auto;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+    }
+    .greedy-exam-paper figcaption { margin-top: var(--sp-2); }
+    .lesson .katex-display { overflow-x: auto; overflow-y: hidden; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana menü"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L14</span><span class="src">~43 dk · 9 bölüm</span></div>
+          <h1>Greedy algoritmalar</h1>
+          <p class="lead">Tek bir odada yedi etkinlik var. Saat 0'da başlayıp 8'de biten A'yı seçersen kaç etkinliğe daha katılabilirsin?</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="greedy-algorithms">
+
+<section class="lsec" id="activity-selection" data-min="4">
+  <h2>Bir odaya en çok kaç etkinlik sığar?</h2>
+  <div class="quiz" id="q-greedy-opening">
+    <p class="quiz__q">Bir etkinlik bittiği anda diğeri başlayabilir. A $(0,8)$, B $(1,3)$, C $(0,4)$, D $(4,6)$, E $(6,8)$, F $(5,9)$ ve G $(2,5)$ için her çift başlangıç ve bitiş saatini gösteriyor. Önce bir program yaz. En fazla kaç etkinlik seçebilirsin?</p>
+    <button class="quiz__opt">1<span class="why">A'yı seçersen yalnızca A'ya katılabilirsin. C, D ve E ise uç uca sığar.</span></button>
+    <button class="quiz__opt" data-correct>3<span class="why">B, D ve E uyumlu. En erken bitiş 3. Bundan sonra başlayabilenlerin en erken bitişi 6. Saat 6'dan itibaren yalnızca E başlayabilir.</span></button>
+    <button class="quiz__opt">4<span class="why">İlk etkinlik en erken 3'te, ikinci en erken 6'da bitebilir. 6'dan itibaren başlayabilen tek etkinlik E.</span></button>
+  </div>
+  <p><strong>Etkinlik seçimi</strong> (activity selection), sabit saatli etkinliklerden çakışmayan en büyük kümeyi arar. Burada her etkinliğin katkısı 1. Örneğin C bittiğinde saat 4 ve D tam o anda başlayabilir.</p>
+  <p><strong>Greedy algoritma</strong> (açgözlü algoritma), her adımda bir kurala göre tek bir seçim yapar ve kalan probleme geçer. Bu örnekte kural, seçilebilen etkinliklerden en erken biteni almaktır. B'yi seçince saat 3'ten sonra başlayabilecek etkinliklere bakarız.</p>
+</section>
+
+<section class="lsec" id="activity-trace" data-min="5">
+  <h2>En erken biteni seç ve taramayı sürdür</h2>
+  <div class="quiz" id="q-greedy-compatible">
+    <p class="quiz__q">B etkinliği $[1,3)$ seçildi. G $[2,5)$ ve D $[4,6)$ sırada. Hangisini ekleyebilirsin?</p>
+    <button class="quiz__opt">G<span class="why">G'nin bitişi daha erken ama başlangıcı 2, B'nin bitişi olan 3'ten küçük.</span></button>
+    <button class="quiz__opt" data-correct>D<span class="why">D, 4'te başlıyor. $4\ge 3$ olduğundan B'den sonra D'yi seçebilirsin.</span></button>
+  </div>
+  <p>Önce etkinlikleri bitiş saatine göre sırala. Sıradaki etkinliğin başlangıcı son seçimin bitişine eşit veya daha büyükse onu al ve bitişi güncelle. Çakışırsa son bitiş aynı kalır. Sıralama $O(n\log n)$, tek tarama $O(n)$ sürer. Girdi bitişe göre sıralıysa yalnızca tarama gerekir.</p>
+  <div id="activity-stepper"></div>
+  <details class="reveal"><summary>İzi metin olarak oku</summary><div>
+    <ol>
+      <li>B alınır. Son bitiş 3 olur. C (0'da başlar) ve G (2'de başlar) atlanır.</li>
+      <li>D alınır. Son bitiş 6 olur. A (0'da başlar) atlanır.</li>
+      <li>E, 6'da başladığı için alınır. Son bitiş 8 olur. F (5'te başlar) atlanır. Sonuç B, D, E.</li>
+    </ol>
+  </div></details>
+  <details class="reveal"><summary>Python örneğini göster</summary><div>
+    <pre><code>def etkinlik_sec(etkinlikler):
+    secilenler = []
+    son_bitis = float("-inf")
+    for ad, baslangic, bitis in sorted(etkinlikler, key=lambda e: e[2]):
+        if baslangic &gt;= son_bitis:
+            secilenler.append(ad)
+            son_bitis = bitis
+    return secilenler
+
+etkinlikler = [
+    ("A", 0, 8), ("B", 1, 3), ("C", 0, 4), ("D", 4, 6),
+    ("E", 6, 8), ("F", 5, 9), ("G", 2, 5),
+]
+print(etkinlik_sec(etkinlikler))  # ['B', 'D', 'E']</code></pre>
+  </div></details>
+</section>
+
+<section class="lsec" id="activity-exchange" data-min="5">
+  <h2>Değiş tokuşla seçimi güvenli kıl</h2>
+  <p>C, D ve E bir en iyi program olsun. İlk etkinlik olan C saat 4'te bitiyor. Greedy seçimi B saat 3'te bittiğine göre, C'yi B ile değiştirdiğinde D ve E yerinde kalabilir. Program yine üç etkinlik içerir.</p>
+  <div class="box box--rule"><span class="box__label">Değiş tokuş kanıtı (exchange argument)</span>
+    <ol>
+      <li>Kalan problemde greedy seçimine $g$, bir en iyi programın ilk etkinliğine $x$ de. İlk etkinlik zaten $g$ ise programı olduğu gibi al.</li>
+      <li>Aksi halde $x$'i çıkarıp $g$'yi koy. $f_g\le f_x$ olduğu için $x$'ten sonraki her etkinlik $g$ bittikten sonra da başlayabilir. Etkinlik sayısı aynı kalır.</li>
+      <li>Böylece $g$ ile başlayan bir en iyi program vardır. Bu seçimden sonra kalan program da $f_g$'den sonra başlayabilen etkinlikler için en iyi olmalıdır. Daha iyi bir devam bulsaydık onu $g$'ye ekleyip tüm programı iyileştirebilirdik.</li>
+    </ol>
+  </div>
+  <p>İlk iki adım <strong>greedy seçim özelliğini</strong> (greedy-choice property) gösterir. Üçüncü adım <strong>optimal alt yapıyı</strong> (optimal substructure) gösterir. Kalan problem aynı biçimde küçülür. Tümevarımın başlangıcında hiç etkinlik yoksa boş program en iyidir. Bitiş saatleri eşitse aynı kanıt çalışır.</p>
+  <div class="quiz" id="q-greedy-exchange">
+    <p class="quiz__q">C'nin yerine B konduğunda D ve E neden yerinde kalabilir?</p>
+    <button class="quiz__opt">B, C'den daha erken başlıyor.<span class="why">B saat 1'de, C saat 0'da başlıyor. Sonraki seçimleri belirleyen değer bitiş saati.</span></button>
+    <button class="quiz__opt" data-correct>B, C'den daha erken bitiyor.<span class="why">D saat 4'te başlıyor. B saat 3'te bittiği için D ile çakışmaz ve E'yi de oynatmak gerekmez.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="knapsack-choice" data-min="4">
+  <h2>Bir oran kuralının nerede çalıştığını sına</h2>
+  <div class="box box--example"><span class="box__label">Stanford CS161 · L14 ders öncesi alıştırmasından uyarlama</span>
+    <p>Kapasite 10. A'nın ağırlığı 6 ve değeri 12. B'nin ağırlığı 5 ve değeri 9. Her nesneden istediğin kadar alabilirsin, fakat parçalara ayıramazsın. A'nın birim ağırlık başına değeri 2, B'ninki 1,8. En yüksek oranla başlasan ne olur?</p>
+    <details class="hint"><summary>İpucu</summary><div>A'yı aldıktan sonra boşta kalan kapasiteyi hesapla.</div></details>
+    <details class="reveal"><summary>Çözümü göster</summary><div>A seçilince kapasite 4 kalır, hiçbir nesne sığmaz ve değer 12 olur. İki B tam sığar ve değer 18 olur.</div></details>
+    <p class="src"><a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture14-pre.pdf#page=1">Stanford CS161 · L14 ders öncesi alıştırması, soru 1</a></p>
+  </div>
+  <p><strong>Kesirli sırt çantasında</strong> (fractional knapsack) elindeki nesnelerden istediğin ağırlık kadar parça alabilirsin. Bir çözüm, düşük oranlı bir nesneden aldığı kadar ağırlığı elinde kalan yüksek oranlı parçayla değiştirirse değeri artar. Bu yüzden oranı büyük olanı önce doldurmak güvenli. Bir A ve bir B varsa, A'nın tamamı ile B'nin $4/5$'i toplam $12+9\cdot(4/5)=19{,}2$ değer verir.</p>
+  <p><strong>0–1 sırt çantasında</strong> (0–1 knapsack) her nesne ancak bütünüyle ve en çok bir kez alınabilir. Aynı örneğe B ile aynı ağırlık ve değerde ayrı bir C ekle. Oranla başlayınca yine A tek başına kalır. B ve C birlikte 18 eder.</p>
+</section>
+
+<section class="lsec" id="deadline-jobs" data-min="8">
+  <h2>Son teslim tarihli işleri sırala</h2>
+  <p>Etkinlik seçiminde daha erken biten işi öne aldık ve kalan etkinliklerin sığdığını gösterdik. Sınav sorusunda işlerin başlangıç saatlerini sen belirliyorsun. Bu kez daha kârlı işi uygun en geç zamana koyup bir en iyi programın bu seçime uyabileceğini göstereceksin.</p>
+  <p>İşlerin süreleri farklı olsaydı bu değiş tokuşu aynı biçimde yapamazdın. Örneğin son teslimi 2 olan, süresi 2 ve kârı 10 olan bir iş düşün. Aynı tarihe yetişmesi gereken birer saatlik iki iş 6’şar kâr getiriyorsa ilk işi seçmek 10, ikisini seçmek 12 kazandırır. İspatta her taşınan işin tam bir dilime sığması bu yüzden önemlidir.</p>
+  <div class="box box--exam" data-exam="final-2021-2022-q2">
+    <span class="box__label">Akdeniz CSE 301 · 2021–2022 finali · Soru 2 (20 puan)</span>
+    <figure class="greedy-exam-paper">
+      <a href="./exam-papers/final-2021-2022-q2.png">
+        <img src="./exam-papers/final-2021-2022-q2.png" alt="2021–2022 CSE 301 finali, soru 2. Birim süreli işlere son teslim tarihi ve kâr veriliyor. Soru bir greedy algoritma tarif etmeni ve seçimin optimal olduğunu kanıtlamanı istiyor." width="1015" height="745" loading="lazy" />
+      </a>
+      <figcaption class="src">2021–2022 finali, Soru 2 · <a href="./exam-papers/final-2021-2022-q2.png">Soruyu tam boy aç</a> · <a href="https://github.com/AkdenizOS/CSE-301-Algorithms/blob/main/exams/2021-2022/final.pdf#page=2">Sınav kâğıdının tamamı (PDF, sayfa 2)</a></figcaption>
+    </figure>
+    <p>Her iş bir zaman birimi sürer. Her dilimde en çok bir iş çalışabilir. Bir iş, numarası son teslim tarihine eşit veya daha küçük bir dilimde biterse kâr getirir. Amacın toplam kârı en büyük yapmak. (a) Algoritmayı sözle tarif et. (b) Greedy seçimin en iyi sonucu koruduğunu kanıtla.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">İş</th><th scope="col">Son teslim</th><th scope="col">Kâr</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">a</th><td>2</td><td>100</td></tr>
+          <tr><th scope="row">b</th><td>1</td><td>19</td></tr>
+          <tr><th scope="row">c</th><td>2</td><td>27</td></tr>
+          <tr><th scope="row">d</th><td>1</td><td>25</td></tr>
+          <tr><th scope="row">e</th><td>3</td><td>15</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="hint"><summary>İpucu</summary><div>En çok kâr getiren a için 1 ve 2 boş. a'yı hangi dilime koyarsan son teslimi 1 olan bir işe yer kalır?</div></details>
+    <details class="reveal"><summary>Adım adım çözümü ve kanıtı göster</summary><div>
+      <p><strong>(a)</strong> İşleri kârı büyükten küçüğe sırala. Her işi, son teslimini aşmayan en geç boş dilime koy. Uygun boş dilim yoksa işi geç. Kârların negatif olmadığı durumu ele alıyoruz. Negatif kârlı işler verilirse onları programa alma.</p>
+      <ol>
+        <li>a (100) için en geç boş dilim 2. a'yı 2'ye koy.</li>
+        <li>c (27) için 2 dolu, 1 boş. c'yi 1'e koy.</li>
+        <li>d (25) ve b (19) için yalnızca 1 uygun. Bu dilim dolu olduğu için ikisini de geç.</li>
+        <li>e (15) için 3 boş. e'yi 3'e koy. Dilim sırası c, a, e ve toplam kâr $27+100+15=142$.</li>
+      </ol>
+      <p>Sınavdaki a, c, e programı da 142 getirir. a ile c'nin son teslimi 2 olduğu için 1 ve 2'deki yerleri değişebilir. Bu çözümde algoritmanın en geç boş dilim kuralını izlediğimizde c, a, e elde ederiz.</p>
+      <p><strong>(b)</strong> Tümevarım için, işlenen her işten sonra greedy algoritmanın doldurduğu dilimlerle aynı işleri aynı dilimlere koyan bir en iyi programın bulunduğunu gösterelim. Başlangıçta hiç dilim sabitlenmediği için herhangi bir en iyi program yeter.</p>
+      <ol>
+        <li>Yeni iş $x$ için boş dilim yoksa son teslimine kadarki her dilim daha önce sabitlenmiştir. Bunları koruyan bir en iyi programda $x$ de sığamaz.</li>
+        <li>Algoritma $x$'i en geç boş dilim $s$'ye koysun. Mevcut en iyi programda $x$ zaten $s$'deyse seçim korunur. $x$ başka bir $t$ dilimindeyse $t&lt;s$ olmalı, çünkü $s$ uygun boş dilimlerin en geç olanı. $x$'i $s$'ye al. $s$'de bir iş varsa onu $t$'ye taşı. O iş $s$'de zamanında bitiyorsa daha erken $t$'de de zamanında biter. Kâr değişmez.</li>
+        <li>En iyi programda $x$ yoksa onu $s$'ye koy. $s$ doluysa oradaki iş henüz işlenmemiştir. Daha önce alınanlar sabit dilimlerinde, geçilenler ise tüm uygun dilimleri dolu olduğu için bu programda yer alamaz. Henüz işlenmemiş işin kârı, kâr sırası gereği $x$'inkinden büyük olamaz. Onu $x$ ile değiştirmek kârı azaltmaz. $s$ boşsa $x$'i eklemek de kârı azaltmaz.</li>
+      </ol>
+      <p>Her adımda en iyi kârı koruyan bir program greedy seçimleriyle uyumlu kalır. Tarama bitince o programda geçilmiş bir iş bulunamaz. Dolayısıyla elde edilen program en iyi kâra ulaşır.</p>
+    </div></details>
+  </div>
+</section>
+
+<section class="lsec" id="weighted-completion" data-min="4">
+  <h2>Ağırlıklı bitiş sürelerini azalt</h2>
+  <p>Stanford L14'teki <strong>ağırlıklı tamamlanma süresi</strong> (weighted completion time) probleminde bütün işler yapılır. İş $i$'nin süresi $\ell_i$, önem ağırlığı $w_i&gt;0$, bitiş zamanı $C_i$. Toplam $\sum_i w_iC_i$ en küçük olsun. Boş beklemek bu toplamı artırdığı için işleri aralıksız sırala.</p>
+  <p>Örneğin $i$ için $(\ell_i,w_i)=(2,3)$, $j$ için $(3,6)$ olsun. $i,j$ sırasında maliyet $3\cdot2+6\cdot5=36$. $j,i$ sırasında maliyet $6\cdot3+3\cdot5=33$.</p>
+  <div class="box box--rule"><span class="box__label">Komşu iki işi değiştir</span>
+    <p>$i,j$ yerine $j,i$ yazınca $i$, $\ell_j$ kadar geç, $j$ ise $\ell_i$ kadar erken biter. İkisinin toplam süresi değişmediği için diğer işler aynı zamanda biter. Maliyet farkı $w_i\ell_j-w_j\ell_i$. Örnekte fark $3\cdot3-6\cdot2=-3$.</p>
+  </div>
+  <p>$\ell_i/w_i&gt;\ell_j/w_j$ ise bu değişim maliyeti düşürür. Ters sıralanmış komşu çiftleri düzeltince oranları küçükten büyüğe sıralamış olursun. Bu yüzden oran sırası en iyi, eşit oranlı işler ise yer değiştirebilir. Sıralama $O(n\log n)$ sürer.</p>
+  <div class="quiz" id="q-greedy-weight-order">
+    <p class="quiz__q">İki ayrı, oranına göre sıralı iş listesi var. Her listede $n$ iş var. Tek makine için en iyi birleşik sırayı hangi yöntem en hızlı bulur? <small>Stanford L14 kavram kontrolünden uyarlama</small></p>
+    <button class="quiz__opt" data-correct>İki listenin başlarını karşılaştırarak $O(n)$ zamanda birleştir.<span class="why">Her listede kalan en küçük oran başta. Her karşılaştırmada baştaki işlerden birini çıkarırsın.</span></button>
+    <button class="quiz__opt">İlk listenin sonuna ikinciyi ekle.<span class="why">İkinci listenin ilk oranı, ilk listenin son oranından küçük olabilir. O zaman arada ters sıralı bir çift oluşur.</span></button>
+    <button class="quiz__opt">Her iki listeyi baştan $O(n\log n)$ zamanda sırala.<span class="why">Sıralama doğru sonuç verebilir. Hazır sıralı listeleri birleştirmek daha az işlem gerektirir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="huffman-build" data-min="5">
+  <h2>Huffman ağacını düşük frekanslardan kur</h2>
+  <p>A için 0, B için 1, C için 01 kullansaydık 01 dizisini hem AB hem C olarak okuyabilirdik. <strong>Önek içermeyen kodda</strong> (prefix-free code) hiçbir simgenin kodu başka bir kodun başı olamaz. İkili ağaçta simgeleri yapraklara koyarsan bu koşul sağlanır. Kökten yaprağa inerken sol dal için 0, sağ dal için 1 yaz.</p>
+  <p><strong>Huffman kodlaması</strong> (Huffman coding), her simgeyi frekanslı bir yaprak olarak başlatır. Her turda güncel köklerden en küçük frekanslı ikisini çıkarıp frekanslarının toplamıyla birleştirir. Oluşan kökü tekrar kuyruğa koyar. Tek kök kalınca ağaç tamamlanır.</p>
+  <div id="huffman-stepper"></div>
+  <details class="reveal"><summary>Birleştirmeleri metin olarak oku</summary><div>
+    <p>Stanford L14 ders notlarındaki 100 simgeli dağılım A=45, B=13, C=12, D=16, E=5, F=9. Birleştirmeler E+F=14, C+B=25, EF+D=30, CB+EFD=55 ve A+CBEFD=100. Solda her turda çıkarılan ilk kökü kullanırsan kodları aşağıdaki gibi okursun.</p>
+  </div></details>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Simge</th><th scope="col">Frekans</th><th scope="col">Kod</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A</th><td>45</td><td><code>0</code></td></tr>
+        <tr><th scope="row">B</th><td>13</td><td><code>101</code></td></tr>
+        <tr><th scope="row">C</th><td>12</td><td><code>100</code></td></tr>
+        <tr><th scope="row">D</th><td>16</td><td><code>111</code></td></tr>
+        <tr><th scope="row">E</th><td>5</td><td><code>1100</code></td></tr>
+        <tr><th scope="row">F</th><td>9</td><td><code>1101</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Bir simgenin kod uzunluğu yaprak derinliğidir. Bu dağılımda 45 simge birer bit, $13+12+16=41$ simge üçer bit, $5+9=14$ simge dörder bit alır. Toplam $45+3\cdot41+4\cdot14=224$ bit, ortalama 2,24 bit/simge. $n$ simge için min-heap ile $n-1$ birleştirme, toplam $O(n\log n)$ süre.</p>
+</section>
+
+<section class="lsec" id="huffman-exchange" data-min="4">
+  <h2>En düşük frekanslı iki simge neden kardeş olabilir?</h2>
+  <p>Pozitif frekanslar için bir en iyi kod ağacının her iç düğümü iki çocukludur. Tek çocuklu bir düğümü kaldırmak, altındaki bütün simgelerin kodunu kısaltır. En derindeki yaprağın kardeşi de yapraktır. Kardeşi iç düğüm olsaydı daha derinde bir yaprak bulunurdu.</p>
+  <p>En küçük frekanslı iki simgeyi bu iki en derin yaprak konumuna taşıyabiliriz. Frekansı küçük olan $x$, daha derindeki ve frekansı daha büyük olan $a$ ile yer değiştirirse bit toplamındaki fark $(f_x-f_a)(d_a-d_x)\le 0$ olur. Zaten en derin kardeş konumlarından birinde olan seçili simge yerinde kalabilir. Bu şekilde aynı maliyetle iki en küçük frekansı kardeş yapan bir en iyi ağaç elde ederiz.</p>
+  <p>Şimdi bu kardeşleri tek simge gibi düşün. Birleşik frekans $f_x+f_y$. Bu simgeyi tekrar iki çocuğa açmak, her iki kodu birer bit uzatır ve maliyete tam $f_x+f_y$ ekler. Bu ek sabit olduğu için küçültülmüş ağaçta en iyi çözüm, açıldığında da en iyi çözümü verir. Böylece aynı güvenli seçim bir sonraki turda da geçerlidir.</p>
+  <div class="quiz" id="q-huffman-collapse">
+    <p class="quiz__q">Frekansları 5 ve 9 olan kardeş yaprakları tek simgeye indirgedin. Birleşik simgeyi tekrar açarsan 100 simgelik mesajın bit sayısına ne eklenir?</p>
+    <button class="quiz__opt">2 bit<span class="why">İki kod da bir bit uzar. Artışın, o kodların kaç kez kullanıldığıyla çarpılması gerekir.</span></button>
+    <button class="quiz__opt" data-correct>14 bit<span class="why">Bir simge 5, diğeri 9 kez geçer. Her geçiş için fazladan bir bit yazılır.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="final-check" data-min="4">
+  <h2>Son kontrol · yeni bir etkinlik listesi çöz</h2>
+  <div class="quiz" id="q-final-greedy">
+    <p class="quiz__q">K $[0,4)$, L $[1,2)$, M $[2,4)$, N $[4,7)$, P $[3,5)$ ve R $[5,6)$. Bitiş saatine göre sırala. En erken biten uyumlu etkinliği her adımda seçince hangi programı elde edersin?</p>
+    <button class="quiz__opt">K, N<span class="why">K ile başlayınca N uyumlu ama L daha erken biter. Bu seçim M'ye ve R'ye de yer açar.</span></button>
+    <button class="quiz__opt">L, P, R<span class="why">Bu üç etkinlik uyumlu. Greedy taramada M, P'den önce biter ve L ile uyumludur. Bu yüzden algoritma önce M'yi alır.</span></button>
+    <button class="quiz__opt" data-correct>L, M, R<span class="why">L saat 2'de biter. M saat 2'de başlayıp 4'te biter. P, M ile çakışır ve R, M'den sonra N'den önce biter.</span></button>
+  </div>
+  <details class="hint"><summary>İpucu</summary><div>Bitirme sırasına göre K ile M eşit. L'den sonra hangisinin başlangıç saati uygun?</div></details>
+  <details class="reveal"><summary>Çözüm ve değiş tokuşu göster</summary><div>
+    <p>L seçilir. Bitişi 4 olan K ve M'den yalnızca M uygundur. P, M bitmeden başlar. R, N'den önce biter ve M ile uyumludur. R'yi ekleyince N artık sığmaz.</p>
+    <p>L, P, R de üç etkinlikli bir en iyi program. Bu programda P yerine M koyarsan L ve R yerinde kalır. M saat 2'de başlayabilir ve P'den önce bittiği için R için yeterli zamanı bırakır.</p>
+  </div></details>
+</section>
+
+          <p class="src">Ders kaynakları · <a href="https://stanford-cs161.github.io/winter2026/lectures/#lecture-14-greedy-algorithms">Stanford CS161 Winter 2026, L14</a> · <a href="https://stanford-cs161.github.io/winter2025-bank/greedy.pdf">Stanford L14 kavram kontrolü</a> · <a href="https://github.com/AkdenizOS/CSE-301-Algorithms/blob/main/lectures/14-greedy-algorithms.md">AkdenizOS CSE 301, L14 çalışma planı</a></p>
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(function () {
+  "use strict";
+
+  const activities = [
+    { name: "A", start: 0, end: 8 }, { name: "B", start: 1, end: 3 },
+    { name: "C", start: 0, end: 4 }, { name: "D", start: 4, end: 6 },
+    { name: "E", start: 6, end: 8 }, { name: "F", start: 5, end: 9 },
+    { name: "G", start: 2, end: 5 }
+  ];
+  const sorted = [...activities].sort((a, b) => a.end - b.end);
+  const activityFrames = [{
+    selected: [], current: -1, lastEnd: null, caption: "Etkinlikler bitiş sırasına dizildi. İlk etkinliğin önünde bir engel yok."
+  }];
+  const selected = [];
+  let lastEnd = -Infinity;
+
+  sorted.forEach((activity, current) => {
+    const accepted = activity.start >= lastEnd;
+    let reason;
+    if (accepted) {
+      reason = lastEnd === -Infinity ? "İlk etkinlik için oda boş." : `${activity.start} ≥ ${lastEnd}. Etkinlik önceki seçimle çakışmaz.`;
+      selected.push(activity.name);
+      lastEnd = activity.end;
+    } else {
+      reason = `${activity.start} &lt; ${lastEnd}. Etkinlik önceki seçimle çakışır.`;
+    }
+    activityFrames.push({
+      selected: [...selected], current, lastEnd,
+      caption: `${activity.name} ${accepted ? "seçildi" : "atlandı"}. ${reason}`
+    });
+  });
+
+  Lab.stepper(document.getElementById("activity-stepper"), {
+    title: "Etkinlik seçimi · bir bitiş taraması",
+    interval: 1500,
+    frames: activityFrames,
+    render(frame, index, stage) {
+      const rows = sorted.map((activity, i) => {
+        const status = frame.selected.includes(activity.name) ? "Seçildi" : i <= frame.current ? "Atlandı" : "Sırada";
+        return `<tr class="${i === frame.current ? "is-reading" : ""}">
+          <th scope="row">${activity.name}</th><td>${activity.start}</td><td>${activity.end}</td><td>${status}${i === frame.current ? " (bu adım)" : ""}</td>
+        </tr>`;
+      });
+      stage.innerHTML = `<div class="greedy-trace">
+        <p>Seçimler <strong>${frame.selected.join(", ") || "Henüz yok"}</strong> · Son bitiş <strong>${frame.lastEnd ?? "—"}</strong></p>
+        <table><thead><tr><th scope="col">Etkinlik</th><th scope="col">Başlangıç</th><th scope="col">Bitiş</th><th scope="col">Durum</th></tr></thead>
+        <tbody>${rows.join("")}</tbody></table>
+      </div>`;
+    }
+  });
+
+  const roots = [
+    { label: "A", weight: 45 }, { label: "B", weight: 13 },
+    { label: "C", weight: 12 }, { label: "D", weight: 16 },
+    { label: "E", weight: 5 }, { label: "F", weight: 9 }
+  ].sort((a, b) => a.weight - b.weight);
+  const huffmanFrames = [{
+    roots: [...roots], merged: null, caption: "İlk turda en küçük iki frekansı bul."
+  }];
+
+  while (roots.length > 1) {
+    const [left, right] = roots.splice(0, 2);
+    const merged = { label: left.label + right.label, weight: left.weight + right.weight, left, right };
+    roots.push(merged);
+    roots.sort((a, b) => a.weight - b.weight);
+    huffmanFrames.push({
+      roots: [...roots], merged,
+      caption: `${left.label} (${left.weight}) ve ${right.label} (${right.weight}) birleşti. ${merged.label} (${merged.weight}) ${roots.length > 1 ? "kuyruğa girdi." : "ağacın kökü oldu."}`
+    });
+  }
+
+  Lab.stepper(document.getElementById("huffman-stepper"), {
+    title: "Huffman · her turda iki minimum",
+    interval: 1800,
+    frames: huffmanFrames,
+    render(frame, index, stage) {
+      const rows = frame.roots.map((root) => `<tr class="${root === frame.merged ? "is-reading" : ""}">
+        <th scope="row">${root.label}</th><td>${root.weight}</td><td>${root === frame.merged ? `0 → ${root.left.label}, 1 → ${root.right.label}` : "Kuyrukta"}</td>
+      </tr>`);
+      stage.innerHTML = `<div class="greedy-trace">
+        <table><thead><tr><th scope="col">Kök</th><th scope="col">Frekans</th><th scope="col">Bu tur</th></tr></thead>
+        <tbody>${rows.join("")}</tbody></table>
+      </div>`;
+    }
+  });
+})();
+</script>
+</body>
+</html>

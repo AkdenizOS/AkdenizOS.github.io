@@ -34,6 +34,8 @@ window.LAB_COURSES["cse-481"] = {
     { slug: "scenarios-fundamentals", unit: "Agent ve araştırma", lecture: "W1–W2", title: "Dört araştırma senaryosu ve fundamentals", min: 55, sections: 11, status: "open",
       desc: "Sector lag score, event sayımı, point-in-time fundamentals ve disclosure date, açıklama sonrası fiyat, fundamental ve combined score.", tags: ["Proje brief"] },
     { slug: "engineering-economics-tvm", unit: "Mühendislik ekonomisi", lecture: "W5–W6 + kitap", title: "Engineering economics: time value of money, NPV, IRR", min: 67, sections: 12, status: "open",
-      desc: "Cash flow diagram, compound interest, annuity ve gradient, nominal ve effective rate, MARR, NPV, IRR, MIRR, alternatif karşılaştırma.", tags: ["W5–W6 temelleri", "Kitap uzantıları"] }
+      desc: "Cash flow diagram, compound interest, annuity ve gradient, nominal ve effective rate, MARR, NPV, IRR, MIRR, alternatif karşılaştırma.", tags: ["W5–W6 temelleri", "Kitap uzantıları"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "Final", title: "Final çalışma dersi", min: 63, sections: 11, status: "open",
+      desc: "Nakit akışını ortak tarihe taşı, alternatifleri karşılaştır ve kararını gerekçelendir." }
   ]
 };

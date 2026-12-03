@@ -30,6 +30,8 @@ window.LAB_COURSES["cse-427"] = {
     { slug: "naming-6lowpan", unit: "Ağ katmanı", lecture: "W6", title: "Addressing ve 6LoWPAN", min: 92, sections: 12, status: "open",
       desc: "Name ve address, data-centric addressing, IPv6'nın 802.15.4'e sığmaması, IPHC header compression, fragmentation, CoAP ve MQTT-SN.", tags: ["Guide §6 · vize: slayt 1–31"] },
     { slug: "collection-rpl", unit: "Ağ katmanı", lecture: "W7", title: "Collection tree, ETX ve RPL", min: 62, sections: 12, status: "open",
-      desc: "Collection traffic, hop count tuzağı ve ETX, RPL DODAG ve rank kuralı, Trickle timer, storing ve non-storing downward route.", tags: ["Vize dışı · final", "Ders kitabı + RFC"] }
+      desc: "Collection traffic, hop count tuzağı ve ETX, RPL DODAG ve rank kuralı, Trickle timer, storing ve non-storing downward route.", tags: ["Vize dışı · final", "Ders kitabı + RFC"] },
+    { slug: "final-review", unit: "Finale hazırlık", lecture: "Final", title: "Final çalışma dersi", min: 63, sections: 11, status: "open",
+      desc: "Radyo, enerji, MAC ve yönlendirmeyi aynı sensör ağı üzerinde incele." }
   ]
 };

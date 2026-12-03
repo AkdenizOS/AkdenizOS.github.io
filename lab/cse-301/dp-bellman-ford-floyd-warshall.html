@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CSE 301 Ders 12: Bellman–Ford için kenar bütçesi, Floyd–Warshall için ara düğüm kümeleri ve adım adım dinamik programlama tabloları." />
+  <meta name="theme-color" content="#F7F8FC" />
+  <title>Dinamik programlama ile Bellman–Ford ve Floyd–Warshall · CSE 301 · AkdenizOS Lab</title>
+  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="../../assets/css/main.css" />
+  <link rel="stylesheet" href="../assets/lab.css?v=16" />
+  <script>try{var t=localStorage.getItem("lab:theme");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){}</script>
+  <style>
+    .path-edges { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-2); }
+    .path-edges span { white-space: nowrap; font-family: 'JetBrains Mono', monospace; }
+    .lesson .path-table th, .lesson .path-table td { text-align: center; }
+    .lesson .path-table td { font-family: 'JetBrains Mono', monospace; }
+    .path-table caption { color: var(--fg-muted); text-align: left; margin-bottom: var(--sp-2); }
+    .path-table .path-read { background: var(--info-bg); }
+    .path-table .path-change { background: var(--ok-bg); font-weight: 700; }
+    .path-table .path-focus { box-shadow: inset 0 0 0 2px var(--border-strong); font-weight: 700; }
+  </style>
+</head>
+<body>
+<div class="page-shell">
+  <nav class="navbar" aria-label="Ana gezinme"><div class="navbar__inner">
+    <a href="../../" class="navbar__brand" aria-label="AkdenizOS ana sayfa"><span class="navbar__logo"><img src="../../akdenizoslogo.png" alt="" width="22" height="22" /></span>AkdenizOS</a>
+    <div class="navbar__links" role="list"><a href="../" role="listitem">Lab</a><a href="./" role="listitem">CSE 301</a></div>
+  </div></nav>
+
+  <div class="lab-shell">
+    <div class="progress-top"><i></i></div>
+    <div class="lab-crumbs"><a href="../">Lab</a> / CSE 301 · Algorithms</div>
+    <div class="lesson-grid">
+      <aside class="toc">
+        <details open>
+          <summary>Tüm konular</summary>
+          <p class="toc__title" aria-hidden="true">Tüm konular</p>
+          <nav id="toc-list" aria-label="Tüm konular"><a href="../">Tüm dersler</a></nav>
+        </details>
+      </aside>
+      <main>
+        <header class="lesson-head">
+          <div class="lesson-head__meta"><span class="chip">L12</span><span class="src">~37 dk · 8 bölüm</span></div>
+          <h1>Dinamik programlama ile Bellman–Ford ve Floyd–Warshall</h1>
+          <p class="lead">A’dan D’ye en fazla iki kenarla gidebiliyorsan en düşük maliyet kaç? Bir kenar daha kullanmana izin verilirse cevabın değişir mi?</p>
+        </header>
+
+        <article class="lesson" data-course="cse-301" data-lesson="dp-bellman-ford-floyd-warshall">
+
+<section class="lsec" id="kenar-butcesi" data-min="3">
+  <h2>İki kenar mı, üç kenar mı?</h2>
+  <div class="quiz" id="q-path-budget">
+    <p class="quiz__q">A’dan D’ye giderken bütçen en fazla iki kenar, sonra en fazla üç kenar. İki bütçede sırayla hangi maliyetleri bulursun?
+      <span class="path-edges" role="group" aria-label="Yönlü grafın kenarları ve ağırlıkları"><span>A→B (4)</span><span>A→C (8)</span><span>A→D (10)</span><span>B→C (−3)</span><span>C→D (2)</span><span>D→B (2)</span></span>
+    </p>
+    <button class="quiz__opt" data-correct>10, sonra 3<span class="why">İki kenarla doğrudan A→D ve A→C→D aynı maliyette. Üç kenarlı A→B→C→D ise $4-3+2=3$.</span></button>
+    <button class="quiz__opt">10, sonra 10<span class="why">Üçüncü kenar A→B→C→D rotasını açar. Bu rotanın toplamı 3.</span></button>
+    <button class="quiz__opt">3, sonra 3<span class="why">Maliyeti 3 olan rota üç kenar kullanır ve ilk bütçeye sığmaz.</span></button>
+  </div>
+  <p>İki kenarlı bütçede A’dan C’ye 1 maliyetle ulaşabiliyoruz. Üçüncü kenara izin verince bu sonucu C→D kenarıyla birleştiriyoruz. <strong>Dinamik programlama</strong> (dynamic programming, DP), bu tür küçük sonuçları saklayıp daha büyük soruları onlarla çözer.</p>
+</section>
+
+<section class="lsec" id="bellman-ford-durumu" data-min="5">
+  <h2>Bellman–Ford’un durumu ve geçişi</h2>
+  <p>$n$ düğüm, $m$ kenar, $s$ kaynak olsun. $d_k[v]$, $s$’den $v$’ye <strong>en fazla $k$ kenarla</strong> giden bir yürüyüşün en düşük maliyeti. Yürüyüş (walk), düğümleri tekrar ziyaret edebilir. Örneğimizde kaynak A ve $d_2[D]=10$.</p>
+  <div class="box box--rule"><span class="box__label">Başlangıç ve geçiş</span>
+    <p>Sıfır kenarla yalnızca kaynakta kalabiliriz. $d_0[s]=0$ ve diğer $v$’ler için $d_0[v]=\infty$.</p>
+    $$d_k[v]=\min\left(d_{k-1}[v],\ \min_{(u,v)\in E}\big(d_{k-1}[u]+w(u,v)\big)\right).$$
+    <p>İlk aday, $k-1$ kenarla zaten elde ettiğin maliyet. Diğer adaylar, $u$’ya en fazla $k-1$ kenarla ulaşıp $u	o v$ kenarını ekler. Bir aday için $u$’ya ulaşılamıyorsa maliyeti $\infty$ kalır.</p>
+  </div>
+  <p>Uygun bir yürüyüş ya $k-1$ kenara sığar ya da son kenarından önce tam $k-1$ kenar kullanır. İkinci durumda, öneki aynı bütçeyle $u$’ya giden en ucuz yürüyüşle değiştirebiliriz. Bu <strong>optimal alt yapı</strong>dır (optimal substructure). Bir $d_{k-1}[u]$ değeri hem sonraki satıra taşınır hem de $u$’dan çıkan kenarların adaylarında kullanılır. Bunlar <strong>örtüşen alt problemler</strong>dir (overlapping subproblems).</p>
+  <div class="quiz" id="q-path-bf-state">
+    <p class="quiz__q">$d_2[D]=10$ ise üç kenara izin verdiğimizde, hangi maliyet her zaman bir aday olarak kalır?</p>
+    <button class="quiz__opt" data-correct>10<span class="why">En fazla iki kenar kullanan yürüyüş üç kenarlık bütçeye de sığar.</span></button>
+    <button class="quiz__opt">Yalnızca üçüncü bir kenar ekleyerek bulunan maliyetler<span class="why">$d_3[D]$ en fazla üç kenar kullanır. $d_2[D]$ de adaydır.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="bellman-ford-tablosu" data-min="4">
+  <h2>Bellman–Ford tablosunu satır satır doldur</h2>
+  <p>Her adım bir kenar daha açar. Çerçeveli D hücresini izle. Bir adayın başlangıç maliyetini daima bir üst satırdan oku.</p>
+  <p>Bu doldurma sırası <strong>tablolama</strong> (bottom-up tabulation). $d_3[D]$’yi sorup gerekli alt problemleri özyinelemeyle açmak da mümkün. Hesaplanan hücreleri önbellekte tutarsan aynı hücre ikinci kez hesaplanmaz (top-down memoization).</p>
+  <div id="bf-path-stepper"></div>
+  <details class="reveal"><summary>Satırları metin olarak göster</summary><div>
+    <p>A, B, C, D sütun sırasıyla:</p>
+    <ul>
+      <li>$k=0$: $(0,\infty,\infty,\infty)$.</li>
+      <li>$k=1$: $(0,4,8,10)$. D’ye doğrudan kenar 10 maliyet verir.</li>
+      <li>$k=2$: $(0,4,1,10)$. C’ye B üzerinden maliyet $4-3=1$. D için bir üst satırdaki C değeri kullanılır, dolayısıyla aday $8+2=10$.</li>
+      <li>$k=3$: $(0,4,1,3)$. D’ye C üzerinden maliyet $1+2=3$.</li>
+    </ul>
+  </div></details>
+  <div class="quiz" id="q-path-bf-row">
+    <p class="quiz__q">$d_1[C]=8$, $d_2[C]=1$ ve $w(C,D)=2$. $d_2[D]$ için C üzerinden gelen aday kaç?</p>
+    <button class="quiz__opt" data-correct>10<span class="why">Bu hücre $d_1[C]+2=8+2$ okur. Böylece aday en fazla iki kenar kullanır.</span></button>
+    <button class="quiz__opt">3<span class="why">$d_2[C]+2$ bir sonraki satırın adayıdır. Örnekte A→B→C→D üç kenarlıdır.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="floyd-warshall-durumu" data-min="5">
+  <h2>Floyd–Warshall bir ara düğüme daha izin verir</h2>
+  <p>Bu kez bütün düğüm çiftleri için en kısa maliyeti arıyoruz (all-pairs shortest paths). Düğümleri A, B, C, D sırasıyla numarala. $D_k[i,j]$, $i$’den $j$’ye giderken <strong>ara düğümleri</strong> (intermediate vertices) ilk $k$ düğümle sınırlayan en düşük maliyet. Uçlar bu kümenin dışında olabilir.</p>
+  <div class="box box--rule"><span class="box__label">Başlangıç ve geçiş</span>
+    <p>$D_0$’da ara düğüm yok. Boş yürüyüş için köşegen 0, doğrudan kenar için kenar ağırlığı, diğer hücreler için $\infty$ yaz. Aynı yönde birden fazla kenar varsa en düşük ağırlığı al. Köşegende doğrudan bir öz-ilmek varsa boş yürüyüşle karşılaştır.</p>
+    $$D_k[i,j]=\min\big(D_{k-1}[i,j], D_{k-1}[i,k]+D_{k-1}[k,j]\big).$$
+    <p>Negatif döngü yoksa en ucuz rotalardan birini tekrarsız seçebiliriz. Yeni düğüm $k$ rotanın içinde yoksa ilk aday yeterli. Varsa rotayı o düğümde böl. İki parça da ara düğüm olarak yalnızca ilk $k-1$ düğümü kullanır. Daha ucuz bir parça varsa onu takıp toplam maliyeti düşürebiliriz.</p>
+  </div>
+  <p>B ara düğüm olarak açıldığında A→C için $8$ ile $4+(-3)$ karşılaştırılır. Sonuç $1$ olur. Sonraki turda C de açılırsa A→D için bu $1$ kullanılır.</p>
+  <div class="quiz" id="q-path-fw-endpoints">
+    <p class="quiz__q">Floyd–Warshall’da yalnızca A ve B ara düğüm olarak açıldı. A→B→C rotası bu katmanda kullanılabilir mi?</p>
+    <button class="quiz__opt" data-correct>Evet<span class="why">Tek ara düğüm B. C hedef, yani uç düğüm.</span></button>
+    <button class="quiz__opt">Hayır, önce C açılmalı<span class="why">Ara düğüm kısıtı uçlara uygulanmaz. C’nin açılması, C üzerinden başka bir hedefe geçmeyi sağlar.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="floyd-warshall-tablosu" data-min="7">
+  <h2>Floyd–Warshall tablosunu katman katman doldur</h2>
+  <p>Satır başlangıç düğümü, sütun hedef. Her adımda bir ara düğüm açılır. Çerçeve hesaplanan örnek hücreyi, mavi iki parçanın okunduğu hücreleri, yeşil düşen değerleri gösterir. Değişiklikler tablonun altında da yazılıdır.</p>
+  <div id="fw-path-stepper"></div>
+  <details class="reveal"><summary>Katmanları metin olarak göster</summary><div>
+    <ul>
+      <li>$k=0$: köşegenler 0. Kenar listesinde olan çiftlere ağırlıklarını, diğerlerine $\infty$ yaz.</li>
+      <li>A açılır: hiçbir maliyet değişmez. Diğer düğümlerden A’ya erişim yoktur.</li>
+      <li>B açılır: A→C, $8$ → $1$; D→C, $\infty$ → $-1$. İki aday da B→C maliyetini kullanır.</li>
+      <li>C açılır: A→D, $10$ → $3$; B→D, $\infty$ → $-1$. İki aday da C→D maliyetini kullanır.</li>
+      <li>D açılır: C→B, $\infty$ → $4$.</li>
+    </ul>
+  </div></details>
+  <p><strong>$k$ dış döngüdür.</strong> Önceki katmanın tamamı hazır olmalı. C’yi açınca A→C değerine B üzerinden gelen iyileştirme çoktan yazılmış olmalı. Böylece A→D hesabı $8+2$ yerine $1+2$ adayını görür. Döngüleri $i,j,k$ sırasına koyup ilk çift olarak $(A,D)$’yi işlersen A→C hâlâ 8’dir. A→D’ye tekrar dönülmediği için sonuç 10’da kalır.</p>
+  <div class="box box--example"><span class="box__label">Maliyetten rotaya dön</span>
+    <p>A→C hücresi B açıldığında 8’den 1’e düşüyor. Bunun yanına ilk adımı <strong>B</strong> olarak yaz. C açılıp A→D hücresi 10’dan 3’e düşerken yeni rotanın ilk bölümü A→C. Bu yüzden A→D için sakladığın ilk adım da B olur.</p>
+    <p>Başlangıçta doğrudan $i\to j$ kenarı için ilk adım $j$. Bir sonraki düğüm tablosunda her iyileşmede $\mathrm{Next}[i,j]\gets\mathrm{Next}[i,k]$ yaz. Sonunda D sütununu izleyerek A→B→C→D rotasını çıkarırsın. Gerçek kenar ağırlıklarını topladığında $4-3+2=3$ bulursun. Erişilmeyen çift için ilk adım boş kalır. Negatif döngü nedeniyle sınırsız ucuzlayabilen çift için sonlu bir en kısa rota çıkarılmaz.</p>
+  </div>
+  <div class="quiz" id="q-path-fw-k-outer">
+    <p class="quiz__q">C ara düğümünü açarken A→D adayının $1+2$ olması hangi koşula bağlı?</p>
+    <button class="quiz__opt" data-correct>B katmanında A→C hesabı tamamlanmış olmalı.<span class="why">A→B→C maliyeti 1, B açıldığında tablodaki A→C hücresine yazılır.</span></button>
+    <button class="quiz__opt">D katmanı önce hesaplanmalı.<span class="why">D zaten hedef olarak kullanılabilir. Eksik olan hesap B üzerinden A→C.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="zaman-ve-bellek" data-min="4">
+  <h2>Kaç hücre hesaplanır, kaç hücre saklanır?</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Yöntem</th><th scope="col">Zaman</th><th scope="col">Mesafeler için DP belleği</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Bellman–Ford</th><td>$n-1$ tur, her turda $m$ kenar adayı. Açık satır kopyaları da sayılırsa $O(n(m+n))$. $m=\Omega(n)$ ise $O(nm)$.</td><td>Bütün satırlar $\Theta(n^2)$. Sadece ardışık iki satır $\Theta(n)$.</td></tr>
+        <tr><th scope="row">Floyd–Warshall</th><td>$n$ katman, katman başına $n^2$ hücre. Her hücre sabit iş, toplam $\Theta(n^3)$.</td><td>Bütün katmanlar $\Theta(n^3)$. İki katman ya da tek matris $\Theta(n^2)$.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Floyd–Warshall’da negatif döngü yoksa $D[k,k]=0$. Bu yüzden $k$ turunda $D[i,k]$ ve $D[k,j]$ değerleri değişmez. Aynı matrise yazmak tur içindeki okumaları bozmaz. Bellman–Ford’un <em>kenar bütçesi</em> tablosunda ise bir turda yazdığın değeri bir başka kenar adayında okumak birden fazla kenar ekleyebilir.</p>
+  <div class="quiz" id="q-path-space">
+    <p class="quiz__q">Yalnızca son mesafeler gerekiyorsa, kenar bütçeli Bellman–Ford hesabında neyi saklamak yeterli?</p>
+    <button class="quiz__opt" data-correct>Bir önceki satır ile yazılan satır<span class="why">$d_k$ yalnızca $d_{k-1}$’e bağımlıdır. Bu iki satır $\Theta(n)$ yer tutar.</span></button>
+    <button class="quiz__opt">Her bütçenin bütün satırları<span class="why">Bağımlılık yalnızca komşu satırlar arasındadır. Bütün tablo adımları incelemek için saklanabilir.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="negatif-donguler" data-min="4">
+  <h2>Negatif döngü tabloda nasıl görünür?</h2>
+  <p>Tekrarlanan bir döngünün maliyeti sıfır veya pozitifse onu çıkarmak rotayı pahalılaştırmaz. Bu yüzden negatif döngüye erişilemiyorsa Bellman–Ford’un $n-1$ kenarlık satırı yeterlidir. Bir negatif döngüye ulaşıp ardından bir hedefe gidebiliyorsan döngüyü tekrar tekrar dönerek o hedefin maliyetini sınırsız düşürebilirsin.</p>
+  <div class="box box--example"><span class="box__label">Aynı grafta tek ağırlığı değiştir</span>
+    <p>D→B ağırlığını $2$’den $0$’a indir. B→C→D→B döngüsü $-3+2+0=-1$ olur.</p>
+    <ul>
+      <li><strong>Bellman–Ford:</strong> $d_3[B]=4$, ama $d_4[B]=3$. $n$’inci satırdaki bir düşüş, kaynaktan erişilebilen bir negatif döngüye işaret eder. Hiç düşüş yoksa erişilebilen her kenar için $d[v]\le d[u]+w(u,v)$ sağlanır. Bir döngü boyunca bu eşitsizlikleri topladığında toplam ağırlığın negatif olamayacağını görürsün.</li>
+      <li><strong>Floyd–Warshall:</strong> Son matriste bir $D[v,v]&lt;0$ varsa grafta negatif döngü vardır. Örnekte D açılınca B→B için B→D ve D→B değerlerinin toplamı $-1+0=-1$ olur.</li>
+    </ul>
+  </div>
+  <div class="quiz" id="q-path-cycle">
+    <p class="quiz__q">Bellman–Ford’un $n$’inci satırında hiçbir değer düşmedi. Floyd–Warshall’ın son köşegeninde yine de negatif değer görülebilir mi?</p>
+    <button class="quiz__opt" data-correct>Evet, negatif döngü Bellman–Ford kaynağından erişilemiyorsa.<span class="why">Bellman–Ford tek kaynaktan başlar. Floyd–Warshall bütün başlangıç düğümlerini kapsar.</span></button>
+    <button class="quiz__opt">Hayır, iki yöntem aynı düğüm kümesini sınar.<span class="why">Floyd–Warshall her düğümün kendisine dönüşünü kontrol eder.</span></button>
+  </div>
+</section>
+
+<section class="lsec" id="son-kontrol" data-min="5">
+  <h2>Son kontrol · iki kısıtı aynı grafta uygula</h2>
+  <div class="box box--example"><span class="box__label">Lab alıştırması</span>
+    <div class="quiz" id="q-path-final">
+      <p class="quiz__q">S→X (3), X→Y (−2), Y→T (2), S→T (8), X→T (7). Bellman–Ford’da S’den T’ye en fazla iki kenarla maliyeti yaz. Ardından Floyd–Warshall’da yalnızca X ve Y ara düğüm olarak açıldığında S→T maliyetini yaz.</p>
+      <button class="quiz__opt" data-correct>8 ve 3<span class="why">İki kenar sınırında S→T daha ucuzdur. X ve Y açılınca S→X→Y→T rotasının maliyeti 3 olur.</span></button>
+      <button class="quiz__opt">3 ve 3<span class="why">S→X→Y→T üç kenar kullanır. İki kenarlık bütçeyi aşar.</span></button>
+      <button class="quiz__opt">8 ve 8<span class="why">X ve Y açılınca S→X→Y→T kullanılabilir. İki ara düğüm, üç kenarlı bir rotaya izin verir.</span></button>
+    </div>
+    <details class="hint"><summary>İpucu</summary><div>Bellman–Ford’da T’ye giren kenarların başlangıçlarını bir kenarlık satırdan oku. Floyd–Warshall’da X’i açınca S→Y hücresine bak.</div></details>
+    <details class="reveal"><summary>Çözümü göster</summary><div>
+      <ol>
+        <li>$d_1[S]=0$, $d_1[X]=3$, $d_1[Y]=\infty$, $d_1[T]=8$. T için taşıma ve son kenar adayları $8$, $0+8$, $3+7$ ve $\infty+2$. En küçüğü $d_2[T]=8$.</li>
+        <li>X açılınca $D_1[S,Y]=3-2=1$ olur. $D_1[S,T]=min(8,3+7)=8$ kalır.</li>
+        <li>Y açılınca $D_2[S,T]=min(8,1+2)=3$.</li>
+      </ol>
+    </div></details>
+  </div>
+</section>
+
+<footer class="src">
+  <p>Ders kaynağı: <a href="https://stanford-cs161.github.io/winter2026/assets/files/lecture12-notes.pdf">Stanford CS 161 Winter 2026, Lecture 12 ders notları (§1–3)</a>. <a href="https://stanford-cs161.github.io/winter2026/lectures/#lecture-12-dynamic-programming-bellman-ford-and-floyd-warshall">Ders slaytları ve çalışma materyalleri</a>.</p>
+</footer>
+
+        </article>
+        <nav class="lesson-foot"></nav>
+      </main>
+    </div>
+  </div>
+</div>
+<script src="course.js?v=12"></script>
+<script src="../assets/lab.js?v=16"></script>
+<script>
+(function () {
+  "use strict";
+  if (!window.Lab) return;
+
+  const vertices = ["A", "B", "C", "D"];
+  const edges = [[0, 1, 4], [0, 2, 8], [0, 3, 10], [1, 2, -3], [2, 3, 2], [3, 1, 2]];
+  const source = vertices.indexOf("A");
+  const target = vertices.indexOf("D");
+  const incoming = edges.filter(([, to]) => to === target);
+  const showCost = (value) => value === Infinity ? "∞" : String(value).replace("-", "−");
+  const pair = (from, to) => vertices[from] + "→" + vertices[to];
+
+  function table(caption, corner, rows, classes) {
+    const header = vertices.map((name) => '<th scope="col">' + name + '</th>').join("");
+    const body = rows.map(({ label, values }, i) =>
+      '<tr><th scope="row">' + label + "</th>" + values.map((value, j) =>
+        '<td class="' + classes(i, j) + '">' + showCost(value) + "</td>"
+      ).join("") + "</tr>"
+    ).join("");
+    return '<table class="path-table"><caption>' + caption + '</caption><thead><tr><th scope="col">' +
+      corner + "</th>" + header + "</tr></thead><tbody>" + body + "</tbody></table>";
+  }
+
+  function bellmanFordFrames() {
+    const rows = [vertices.map((_, v) => v === source ? 0 : Infinity)];
+    const frames = [{ rows: rows.slice(), caption: "Sıfır kenarla A’da kalınır. B, C ve D’ye ulaşılamaz." }];
+    for (let k = 1; k < vertices.length; k++) {
+      const prev = rows[k - 1];
+      const next = prev.slice();
+      for (const [from, to, weight] of edges) {
+        next[to] = Math.min(next[to], prev[from] + weight);
+      }
+      rows.push(next);
+
+      const candidates = incoming.map(([from, to, weight]) =>
+        pair(from, to) + " için " + showCost(prev[from]) + " + " + showCost(weight) + " = " + showCost(prev[from] + weight)
+      );
+      const changes = vertices.filter((_, v) => next[v] < prev[v]);
+      const status = changes.length ? "Düşen hücreler: " + changes.join(", ") + "." : "Hiçbir hücre düşmedi.";
+      frames.push({
+        rows: rows.slice(),
+        caption: "<b>D’yi hesapla.</b> Üst satırdan taşınan değer " + showCost(prev[target]) + ". " +
+          candidates.join(", ") + ". En küçük aday " + showCost(next[target]) + ". " + status
+      });
+    }
+    return frames;
+  }
+
+  function floydWarshallFrames() {
+    const base = vertices.map((_, i) => vertices.map((_, j) => i === j ? 0 : Infinity));
+    for (const [from, to, weight] of edges) {
+      base[from][to] = Math.min(base[from][to], weight);
+    }
+    const frames = [{ matrix: base, changes: [], caption: "Ara düğüm yok. Köşegen 0, doğrudan kenarlar kendi ağırlığında." }];
+    const focus = [[3, 2], [0, 2], [0, 3], [2, 1]];
+    for (const [k, pivot] of vertices.entries()) {
+      const prev = frames[k].matrix;
+      const changes = [];
+      const matrix = prev.map((row, i) => row.map((cost, j) => {
+        const via = prev[i][k] + prev[k][j];
+        if (via < cost) changes.push([i, j]);
+        return Math.min(cost, via);
+      }));
+      const [i, j] = focus[k];
+      const status = changes.length
+        ? "Düşen hücreler: " + changes.map(([from, to]) => pair(from, to) + " (" +
+          showCost(prev[from][to]) + " → " + showCost(matrix[from][to]) + ")").join(", ") + "."
+        : "Hiçbir hücre düşmedi.";
+      frames.push({
+        matrix, changes, pivot: k, focus: [i, j],
+        caption: "<b>" + pivot + " açıldı.</b> " + pair(i, j) + " için önceki aday " + showCost(prev[i][j]) +
+          ". " + pivot + " üzerinden " + pair(i, k) + " ve " + pair(k, j) + " okunur: " +
+          showCost(prev[i][k]) + " + " + showCost(prev[k][j]) + " = " + showCost(prev[i][k] + prev[k][j]) +
+          ". Sonuç " + showCost(matrix[i][j]) + ". " + status
+      });
+    }
+    return frames;
+  }
+
+  Lab.stepper(document.getElementById("bf-path-stepper"), {
+    title: "A’dan en düşük maliyetler",
+    interval: 4000,
+    frames: bellmanFordFrames(),
+    render(frame, k, stage) {
+      const rows = frame.rows.map((values, budget) => ({ label: budget, values }));
+      stage.innerHTML = table("En fazla " + k + " kenara izin veriliyor", "Kenar bütçesi", rows, (i, j) => {
+        const marks = [];
+        if (i === k - 1 && (j === target || incoming.some(([from]) => j === from))) marks.push("path-read");
+        if (k > 0 && i === k && frame.rows[k][j] < frame.rows[k - 1][j]) marks.push("path-change");
+        if (k > 0 && i === k && j === target) marks.push("path-focus");
+        return marks.join(" ");
+      });
+    }
+  });
+
+  Lab.stepper(document.getElementById("fw-path-stepper"), {
+    title: "Bütün düğüm çiftlerinin maliyetleri",
+    interval: 4500,
+    frames: floydWarshallFrames(),
+    render(frame, k, stage) {
+      const allowed = k ? vertices.slice(0, k).join(", ") : "yok";
+      const rows = frame.matrix.map((values, i) => ({ label: vertices[i], values }));
+      stage.innerHTML = table("İzinli ara düğümler: " + allowed, "Başlangıç / hedef", rows, (i, j) => {
+        const marks = [];
+        if (frame.focus) {
+          const [from, to] = frame.focus;
+          if ((i === from && j === frame.pivot) || (i === frame.pivot && j === to)) marks.push("path-read");
+          if (i === from && j === to) marks.push("path-focus");
+        }
+        if (frame.changes.some(([from, to]) => i === from && j === to)) marks.push("path-change");
+        return marks.join(" ");
+      });
+    }
+  });
+})();
+</script>
+</body>
+</html>
