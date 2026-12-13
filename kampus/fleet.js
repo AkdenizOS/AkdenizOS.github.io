@@ -194,7 +194,7 @@ export function acceptView(packet) {
 }
 
 export function openFleet(code, events) {
-  const address = "akdenizos-lobi-" + code;
+  const address = "akdenizos-kampus-" + code;
   let peer, upstream, harborState, timeout, retry;
   let stopped = false;
   let ready = false;

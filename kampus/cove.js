@@ -28,7 +28,7 @@ function make(tag, text) {
 }
 
 export function setupCove(app) {
-  let fleet, selected, interval, hintTimer, lastStatus, pending;
+  let fleet, selected, interval, hintTimer, lastStatus, pending, seatTimeout;
   let boarding = 0;
   let loading = false;
   let lastSent = 0;
@@ -84,7 +84,14 @@ export function setupCove(app) {
       else if (game.position().room) timer();
     },
     board(driver) {
-      if (live) fleet.send({ type:"board", driver });
+      if (!live) return hint("Araca binmek için lobiye bağlan.");
+      if (seatTimeout) return;
+      hint("Araca biniliyor…", 0);
+      seatTimeout = setTimeout(() => {
+        seatTimeout = undefined;
+        hint("Lobiden yanıt gelmedi. Tekrar binmeyi dene.");
+      }, 3000);
+      fleet.send({ type:"board", driver });
     },
     unboard() {
       if (live) fleet.send({ type:"unboard" });
@@ -423,6 +430,11 @@ export function setupCove(app) {
     if (wait) $("#headcount").textContent = "Bağlanıyor…";
   }
 
+  function clearSeatRequest() {
+    clearTimeout(seatTimeout);
+    seatTimeout = undefined;
+  }
+
   function view(scene) {
     const first = !live;
     const inside = !!game.position().room;
@@ -440,6 +452,7 @@ export function setupCove(app) {
     live = true;
     me = scene.me;
     boats = scene.boats;
+    if (mine().passenger) clearSeatRequest();
     if (first) {
       harbor.classList.add("connected");
       reconnecting(false);
@@ -500,6 +513,7 @@ export function setupCove(app) {
         }
       },
       denied() {
+        clearSeatRequest();
         hint("Yaklaş ve boş koltuğu olan aracın durmasını bekle.");
       },
       horn(id) {
@@ -517,6 +531,7 @@ export function setupCove(app) {
       },
       view, message,
       waiting() {
+        clearSeatRequest();
         const self = mine();
         live = false;
         boats = [self.passenger ? { id:me, ...spawn, x:self.x, z:self.z, yaw:self.yaw, ...activity() } : self];
@@ -532,6 +547,7 @@ export function setupCove(app) {
         $("#coveOpen").setAttribute("aria-label", "Bağlanıyor…");
       },
       end(reason) {
+        clearSeatRequest();
         fleet = undefined;
         harbor.classList.remove("connected");
         reconnecting(false);
