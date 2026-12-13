@@ -2,7 +2,6 @@ import { gates } from "./gates.js";
 import { olbia } from "./olbia.js";
 import { boundary, areas, roads, buildings } from "./campus-data.js";
 import { stops, footway } from "./campus.js";
-import { doors } from "./classrooms.js";
 const width = 2960,
   height = 1850,
   north = 590,
@@ -54,57 +53,6 @@ function dot(ctx, x, y, color, r) {
   ctx.fillStyle = color;
   ctx.fill();
 }
-export function drawRadar(ctx, p, players, colors, angle, x, z, desks, run) {
-  const k = p.room ? 5 : 1.22;
-  ctx.clearRect(0, 0, 200, 200);
-  ctx.save();
-  ctx.translate(100, 100);
-  ctx.rotate(angle);
-  ctx.scale(k, k);
-  ctx.translate(-p.x, -p.z);
-  if (!p.room) {
-    ctx.save();
-    ctx.rotate(Math.PI / 2);
-    const u = p.z - west,
-      v = north - p.x;
-    ctx.drawImage(baseMap(), u - 120, v - 120, 240, 240, p.z - 120, -p.x - 120, 240, 240);
-    ctx.restore();
-  } else {
-    ctx.fillStyle = "#c4d5bf";
-    if (p.room === 1) {
-      ctx.fillRect(-4, -29, 8, 33);
-      ctx.fillStyle = "#f6cd79";
-      for (const d of doors) ctx.fillRect(d.x - 1, d.z - 1, 2, 2);
-    } else {
-      ctx.fillRect(-8, -8, 16, 16);
-      ctx.fillStyle = "#8b6754";
-      for (const d of desks) ctx.fillRect(d.x - 0.88, d.z - 0.44, 1.76, 1);
-    }
-  }
-  for (const b of players.values())
-    if (b !== p && p.room === b.room) {
-      dot(ctx, b.x, b.z, "white", 4 / k);
-      dot(ctx, b.x, b.z, "#" + colors[b.id].toString(16).padStart(6, "0"), 3 / k);
-    }
-  dot(ctx, x, z, "#683c1c", 5 / k);
-  dot(ctx, x, z, p.room && !run ? "#50f7e2" : "#ffd948", 3.8 / k);
-  ctx.translate(p.x, p.z);
-  ctx.rotate(Math.PI - p.yaw);
-  ctx.scale(1 / k, 1 / k);
-  ctx.beginPath();
-  ctx.moveTo(0, -9);
-  ctx.lineTo(6, 6);
-  ctx.lineTo(0, 3.5);
-  ctx.lineTo(-6, 6);
-  ctx.closePath();
-  ctx.strokeStyle = "#16354a";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = "white";
-  ctx.fill();
-  ctx.restore();
-}
-
 export function campusMap(game, close) {
   const canvas = document.querySelector("#campusPlan"),
     ctx = canvas.getContext("2d");

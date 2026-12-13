@@ -3,7 +3,7 @@ import { colors } from "./students.js";
 import { campusMap } from "./campus-map.js";
 import { classroom, stages, number } from "./classrooms.js";
 import { courseKey, clockText, remaining } from "./timer.js";
-import { names, hues, spawn, openFleet, departure, voyage } from "./fleet.js";
+import { playerName, hues, spawn, openFleet, departure, voyage } from "./fleet.js";
 
 const $ = selector => document.querySelector(selector);
 const harbor = $("#cove");
@@ -33,8 +33,10 @@ export function setupCove(app) {
   let lastSent = 0;
 
   let live = false;
-  let me = Math.floor(Math.random() * names.length);
-  let score = 0;
+  let me = 0;
+  const aliasKey = "akdenizos-campus-name";
+  let alias = "";
+  try { alias = playerName(localStorage.getItem(aliasKey)); } catch { /* Session only. */ }
   let boats = [];
   const muted = new Set();
   const sprites = new Map();
@@ -42,9 +44,8 @@ export function setupCove(app) {
   const rows = new Map();
 
   const game = createGame({
-    courses: app.courses, choose: app.selectCourse, openRooms: () => openAtlas(true), record: app.record,
-    score: () => score,
-    tag: id => sprites.get(id),
+    courses: app.courses, choose: app.selectCourse, openRooms: () => openAtlas(true),
+    tag: id => sprites.get(id), nameOf,
     hint, clear, interact: match, tone: app.tone,
     chat() {
       if (live) $("#writeBay input").focus();
@@ -56,19 +57,22 @@ export function setupCove(app) {
     },
     escape() {
       if (!$("#dock").hidden || !$("#person").hidden || !$("#signals").hidden) clear();
-      else timer();
+      else if (game.position().room) timer();
     },
     move(coords) {
       if (live) fleet.send({type:"move", ...coords});
       else Object.assign(mine(), coords);
     },
-    collect() {
-      if (live) fleet.send({type:"catch", score});
-      else if (!fleet) {
-        score++;
-        placeStars();
-        celebrate();
+    roomChanged() {
+      const inside = !!game.position().room;
+      harbor.classList.toggle("inside", inside);
+      $("#boarding").hidden = !inside;
+      $("#atlas .tabs").hidden = !inside;
+      if (!inside && boarding) {
+        setBoarding(0);
+        sync();
       }
+      updateTime();
     }
   });
   function sail(now) {
@@ -103,12 +107,39 @@ export function setupCove(app) {
 
   function activity() {
     const { mode, span, until } = app.getRound();
-    return { rounds: app.getCount(), ready: boarding, mode: until ? (mode === "focus" ? "focus" : "rest") : "idle", span, until };
+    return { alias, rounds: app.getCount(), ready: boarding, mode: until ? (mode === "focus" ? "focus" : "rest") : "idle", span, until };
   }
 
   function mine() {
     return boats.find(b => b.id === me);
   }
+
+  function nameOf(id) {
+    if (id === me) return alias ? alias + " · Sen" : "Sen";
+    return boats.find(b => b.id === id)?.alias || "Oyuncu " + (id + 1);
+  }
+
+  function editName() {
+    clear();
+    game.resetInput();
+    $("#playerName").value = alias;
+    // Let the dialog restore keyboard controls synchronously when it closes.
+    water.focus();
+    $("#profile").showModal();
+    $("#playerName").select();
+  }
+  $("#nameForm").onsubmit = event => {
+    event.preventDefault();
+    alias = playerName($("#playerName").value);
+    try {
+      if (alias) localStorage.setItem(aliasKey, alias);
+      else localStorage.removeItem(aliasKey);
+    } catch { /* Session only. */ }
+    $("#profile").close();
+    mine().alias = alias;
+    draw();
+    sync();
+  };
 
   function hint(text, delay = 3000) {
     clearTimeout(hintTimer);
@@ -120,7 +151,7 @@ export function setupCove(app) {
   function line(text, id) {
     const item = make("li");
     if (id !== undefined) {
-      item.append(make("strong", id === me ? "Sen" : names[id]), make("span", text));
+      item.append(make("strong", id === me ? "Sen" : nameOf(id)), make("span", text));
     } else {
       item.className = "notice";
       item.textContent = text;
@@ -152,10 +183,7 @@ export function setupCove(app) {
     el.append(make("b"));
     el.onclick = event => {
       event.stopPropagation();
-      if (id === me) {
-        hint(names[id] + " · Sen");
-        return;
-      }
+      if (id === me) return editName();
       select(id);
     };
     sprites.set(id, el);
@@ -169,15 +197,10 @@ export function setupCove(app) {
     $("#person").hidden = selected === undefined;
     if (selected !== undefined) {
       $("#mute").textContent = muted.has(id) ? "Sesi aç" : "Sessize al";
-      $("#personName").textContent = names[id];
+      $("#personName").textContent = nameOf(id);
     }
     for (const [key, el] of sprites) el.classList.toggle("chosen", key === selected);
     updateTime();
-  }
-
-  function placeStars() {
-    $("#score").textContent = (score ? (score - 1) % 5 + 1 : 0) + " / 5";
-    $("#chartMap").classList.toggle("lit", score >= 5);
   }
 
   function draw(reset = false) {
@@ -192,7 +215,7 @@ export function setupCove(app) {
     }
     const buttons = [];
     const now = Date.now();
-    const priority = b => b.mode === "focus" && b.until > now ? 0 : b.ready > now ? 1 : 2;
+    const priority = b => !game.position().room ? 0 : b.mode === "focus" && b.until > now ? 0 : b.ready > now ? 1 : 2;
     rows.clear();
     for (const b of [...boats].sort((a, b) => priority(a) - priority(b))) {
       const el = sprites.get(b.id) || member(b.id);
@@ -202,24 +225,23 @@ export function setupCove(app) {
       row.className = "crewRow";
       const button = make("button");
       button.className = "crewName";
-      button.disabled = own;
+      button.title = own ? "Adını düzenle" : nameOf(b.id);
       const avatar = make("i");
       avatar.style.background = "#"+colors[b.id].toString(16).padStart(6,"0");
       const labelBox = make("span");
       const details = make("small");
-      labelBox.append(make("strong", names[b.id] + (own ? " (sen)" : "")), details);
+      labelBox.append(make("strong", nameOf(b.id)), details);
       button.append(avatar, labelBox);
-      button.onclick = () => select(b.id);
+      button.onclick = own ? editName : () => select(b.id);
       const action = make("button", "Katıl");
       action.className = "crewJoin";
-      action.setAttribute("aria-label", names[b.id] + " ile tura katıl");
+      action.setAttribute("aria-label", nameOf(b.id) + " ile tura katıl");
       action.onclick = () => match(b.id);
       row.append(button, action);
       rows.set(b.id, { details, action, row });
       buttons.push(row);
     }
     $("#crew").replaceChildren(...buttons);
-    placeStars();
     updateTime();
   }
 
@@ -233,7 +255,6 @@ export function setupCove(app) {
     lastStatus = next;
     clearTimeout(pending);
     pending = setTimeout(() => fleet.send({ type: "status", ...info }), 180);
-    if (!harbor.hidden && info.mode === "focus") timer();
   }
 
   function chooseLocation() {
@@ -264,25 +285,65 @@ export function setupCove(app) {
       }
       sync();
     }
+    const inside = !!game.position().room;
     if (live) {
-      const total = boats.reduce((sum, b) => sum + b.rounds, 0);
-      const working = boats.filter(b => b.mode === "focus" && b.until > now).length;
-      const count = boats.length + " kişi · " + working + " odakta";
-      $("#todayCrew").textContent = "Bugün " + total + " tur";
+      const working = inside ? boats.filter(b => b.mode === "focus" && b.until > now).length : 0;
+      const count = boats.length + " kişi" + (inside ? " · " + working + " odakta" : "");
+      $("#todayCrew").textContent = inside ? "Bugün " + boats.reduce((sum, b) => sum + b.rounds, 0) + " tur" : "Kampüstekiler";
       if ($("#headcount").textContent !== count) $("#headcount").textContent = count;
     }
     if (harbor.hidden && !boarding) return;
+    const round = app.getRound();
+    const time = clockText(remaining(round, now));
+    $(".timerLinks").hidden = !inside && !round.until;
+    $("#returnTimer").textContent = !inside ? time : round.until ? (round.mode === "focus" ? "Odak " : "Mola ") + time
+      : !round.left && round.mode !== "focus" ? "Mola bitti · Dön" : "Sayaç";
+    const canStart = inside && app.canStart();
+    $("#bayFocus").hidden = !canStart;
+    if (inside) updateStudy(round, now, canStart);
+    else $("#quickJoin").hidden = true;
+    for (const b of boats) {
+      const entry = rows.get(b.id);
+      if (!entry) continue;
+      const active = inside && b.mode === "focus" && b.until > now;
+      const ready = inside && (b.id === me ? !!boarding : b.ready > now);
+      const resting = inside && b.mode === "rest" && b.until > now && !ready;
+      const state = active ? "Odakta" : ready ? "Hazır" : resting ? "Molada" : "";
+      const locationName = b.room>1 ? "Derslik " + number(b.room) : b.room ? "Koridor" : "Kampüste";
+      const caption = (state || locationName) + (active || resting ? " · " + clockText(b.until - now) : "");
+      const el = sprites.get(b.id);
+      const label = nameOf(b.id) + (state ? " · " + state : "");
+      const rounds = inside ? " · " + b.rounds + " tur" : "";
+      el.classList.toggle("busy", active);
+      el.classList.toggle("waiting", ready);
+      if (ready && (b.id === me ? boarding : b.ready) - now <= 5000) game.wave(b.id);
+      if (el.querySelector("b").textContent !== label) el.querySelector("b").textContent = label;
+      el.setAttribute("aria-label", label + rounds + (b.id === me ? " · Adını düzenle" : ""));
+      entry.row.classList.toggle("ready", ready);
+      entry.row.classList.toggle("working", active);
+      entry.details.textContent = caption + rounds;
+      entry.action.hidden = !active || b.id === me || !canStart;
+      if (b.id === selected) {
+        $("#match").textContent = active ? "Katıl · " + clockText(b.until - now) : "El salla 👋";
+        $("#match").disabled = active && !canStart;
+        $("#personName").textContent = nameOf(b.id) + " · " + locationName;
+        $("#joinRoom").hidden = !b.room || b.room === game.position().room;
+        $("#joinRoom").textContent = locationName + " · Yanına git";
+      }
+    }
+    interval = setTimeout(updateTime, 1000 - now % 1000 + 4);
+  }
+
+  function updateStudy(round, now, canStart) {
     const next = departure(now);
     const left = (boarding || next) - now;
     const seconds = Math.ceil(left / 1000);
     const queued = boats.filter(b => b.id !== me && b.ready === next).length + Number(!!boarding);
-    const canStart = app.canStart();
-    const round = app.getRound();
     const busyLabel = round.mode === "focus" && round.until ? "Odaktasın" : "Meşgul";
     const guide = live && canStart && boats.find(b => b.id !== me && b.mode === "focus" && b.until > now + 1000);
     $("#quickJoin").hidden = !guide;
     if (guide) {
-      $("#quickJoin").textContent = names[guide.id] + " · " + clockText(guide.until-now) + " · Katıl";
+      $("#quickJoin").textContent = nameOf(guide.id) + " · " + clockText(guide.until-now) + " · Katıl";
       $("#quickJoin").onclick = () => match(guide.id);
     }
     $("#sailTime").textContent = clockText(left);
@@ -301,46 +362,12 @@ export function setupCove(app) {
         }
       }
     }
-    const time = clockText(remaining(round, now));
-    $("#returnTimer").textContent = round.until ? (round.mode === "focus" ? "Odak " : "Mola ") + time
-      : !round.left && round.mode !== "focus" ? "Mola bitti · Dön" : "Sayaç";
-    $("#bayFocus").hidden = !canStart;
     $("#bayFocus span").textContent = round.mode !== "focus" && round.until ? "Molayı bitir" : "Odaklan";
-    for (const b of boats) {
-      const entry = rows.get(b.id);
-      if (!entry) continue;
-      const active = b.mode === "focus" && b.until > now;
-      const ready = b.id === me ? !!boarding : b.ready > now;
-      const resting = b.mode === "rest" && b.until > now && !ready;
-      const state = active ? "Odakta" : ready ? "Hazır" : resting ? "Molada" : "";
-      const locationName = b.room>1 ? "Derslik " + number(b.room) : b.room ? "Koridor" : "Kampüste";
-      const caption = (state || locationName) + (active || resting ? " · " + clockText(b.until - now) : "");
-      const el = sprites.get(b.id);
-      const label = (b.id === me ? names[b.id]+" · Sen" : names[b.id]) + (state ? " · " + state : "");
-      el.classList.toggle("busy", active);
-      el.classList.toggle("waiting", ready);
-      if (ready && seconds <= 5) game.wave(b.id);
-      if (el.querySelector("b").textContent !== label) el.querySelector("b").textContent = label;
-      el.setAttribute("aria-label", label + (b.id === me ? " · " + names[b.id] : "") + " · " + b.rounds + " tur");
-      entry.row.classList.toggle("ready", ready);
-      entry.row.classList.toggle("working", active);
-      entry.details.textContent = caption + " · " + b.rounds + " tur";
-      entry.action.hidden = !active || b.id === me || !canStart;
-      if (b.id === selected) {
-        $("#match").textContent = active ? "Katıl · " + clockText(b.until - now) : "El salla 👋";
-        $("#match").disabled = active && !canStart;
-        $("#personName").textContent = names[b.id] + " · " + locationName;
-        $("#joinRoom").hidden = !b.room || b.room === game.position().room;
-        $("#joinRoom").textContent = locationName + " · Yanına git";
-      }
-    }
-    interval = setTimeout(updateTime, 1000 - now % 1000 + 4);
   }
 
   function preview() {
     live = false;
     selected = undefined;
-    score = 0;
     boats = [{ id: me, ...spawn, ...activity() }];
     $("#coveOpen").classList.remove("live");
     $("#coveOpen span").textContent = "Canlı lobi";
@@ -352,6 +379,7 @@ export function setupCove(app) {
   function reconnecting(wait) {
     $("#writeBay input").placeholder = wait ? "Bağlanıyor…" : matchMedia("(pointer:coarse)").matches ? "Kampüse mesaj yaz" : "Konuşmak için Enter";
     $("#dockRetry").hidden = !wait;
+    $("#exitBay").hidden = !live;
     $("#writeBay input").disabled = wait;
     $("#writeBay button").disabled = wait;
     $("#reactions").disabled = wait;
@@ -363,33 +391,31 @@ export function setupCove(app) {
 
   function view(scene) {
     const first = !live;
+    const inside = !!game.position().room;
     const changed = first || boats.length !== scene.boats.length ||
-      scene.boats.some(b => !boats.some(a => a.id === b.id && a.mode === b.mode && a.rounds === b.rounds && a.until === b.until && a.ready === b.ready));
+      scene.boats.some(b => !boats.some(a => a.id === b.id && a.alias === b.alias && a.mode === b.mode && a.rounds === b.rounds && a.until === b.until && a.ready === b.ready));
     if (!first) {
       for (const b of scene.boats) {
         const prev = boats.find(a => a.id === b.id);
-        if (!prev) line(names[b.id] + " kampüse katıldı.");
-        else if (prev.rounds < b.rounds) line(names[b.id] + " bir tur bitirdi! 🎉");
-        else if (b.id !== me && prev.mode !== b.mode && b.mode === "focus") line(names[b.id] + " odaklanıyor. Adına dokunup katılabilirsin.");
+        if (!prev) line((b.alias || "Oyuncu " + (b.id + 1)) + " kampüse katıldı.");
+        else if (inside && prev.rounds < b.rounds) line(nameOf(b.id) + " bir tur bitirdi! 🎉");
+        else if (inside && b.id !== me && prev.mode !== b.mode && b.mode === "focus") line(nameOf(b.id) + " odaklanıyor. Adına dokunup katılabilirsin.");
       }
-      for (const prev of boats) if (!scene.boats.some(b => b.id === prev.id)) line(names[prev.id] + " ayrıldı.");
+      for (const prev of boats) if (!scene.boats.some(b => b.id === prev.id)) line(nameOf(prev.id) + " ayrıldı.");
     }
     live = true;
     me = scene.me;
     boats = scene.boats;
-    const collected = !first && score !== scene.score;
-    score = scene.score;
-    if (collected) celebrate();
     if (first) {
       harbor.classList.add("connected");
       reconnecting(false);
       $("#coveOpen").classList.add("live");
       if (chat.children.length) {
         hint("Yeniden bağlandın.");
-        line(names[me] + " olarak yeniden bağlandın.");
+        line("Yeniden bağlandın.");
       } else {
-        line(names[me] + " olarak katıldın.");
-        if ($("#region").hidden) hint("Merdivenleri çık, E ile fakülteye gir. Harita ve derslikler için M.", 5000);
+        line("Kampüse katıldın.");
+        if (!inside && $("#region").hidden) hint("Merdivenleri çık, kapıda E ile fakülteye gir.", 5000);
       }
       sync();
     }
@@ -403,7 +429,6 @@ export function setupCove(app) {
       draw(first);
     } else {
       game.roster(boats,me);
-      placeStars();
     }
   }
 
@@ -418,7 +443,7 @@ export function setupCove(app) {
 
   async function join() {
     if (fleet || loading) return;
-    const offline = "Lobi için internet ve WebRTC gerekiyor. Tek başına çalışabilir veya yıldız toplayabilirsin.";
+    const offline = "Lobi için internet ve WebRTC gerekiyor. Kampüsü tek başına gezebilirsin.";
     if (!navigator.onLine || !window.RTCPeerConnection || !crypto.randomUUID) return unavailable(offline);
     loading = true;
     $("#bayError").hidden = true;
@@ -432,9 +457,7 @@ export function setupCove(app) {
       loading = false;
     }
     if (harbor.hidden) return;
-    score = 0;
     fleet = openFleet(code, {
-      score: () => score,
       move(id, coords) {
         const b = boats.find(item => item.id === id);
         if (b) Object.assign(b, coords);
@@ -473,35 +496,6 @@ export function setupCove(app) {
     });
   }
 
-  function celebrate() {
-    if (harbor.hidden) return;
-    const done = score % 5 === 0;
-    if (!document.hidden) app.tone(550, done ? 1510 : 890, done ? .48 : .21);
-    hint(done ? "Beş yıldız topladınız!" : "★  " + (score % 5) + " / 5 · Sıradaki yıldız pusulada", 2000);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (!done) {
-      $("#chartMap").animate([{scale:1},{scale:1.12},{scale:1}], {duration:400});
-      return;
-    }
-    for (let i = 0; i < 32; i++) {
-      const spark = make("i");
-      spark.className = "spark";
-      spark.style.left = [27, 50, 73][i % 3] + "%";
-      spark.style.top = [48, 37, 52][i % 3] + "%";
-      spark.style.background = ["#ffe292", "#fffdf3", "#ff9f76", "#a6ffda"][i % 4];
-      harbor.append(spark);
-      const arc = i * Math.PI / 16;
-      const distance = Math.min(water.clientWidth / 5, 170);
-      const x = Math.round(Math.cos(arc) * distance);
-      const y = Math.round(Math.sin(arc) * distance);
-      spark.animate([
-        { transform: "translate(0,0) scale(.4)", opacity: 0 },
-        { transform: "translate(" + x * .8 + "px," + y * .8 + "px)", opacity: 1, offset: .4 },
-        { transform: "translate(" + x + "px," + (y + 40) + "px) scale(.3)", opacity: 0 }
-      ], { duration: 1150, delay: i % 3 * 180, easing: "ease-out" }).onfinish = () => spark.remove();
-    }
-  }
-
   function say(text) {
     if (!text || !live) return false;
     if (Date.now() - lastSent < 950) {
@@ -531,7 +525,7 @@ export function setupCove(app) {
     const list = $("#destinations");
     list.replaceChildren();
     app.courses().forEach((course, index) => {
-      const {name, minutes, stage, level, best} = classroom(course, index);
+      const {name, minutes, stage, level} = classroom(course, index);
       const next = stages[level+1];
       const row = make("button");
       const active = courseKey(name) === courseKey(app.subject());
@@ -539,9 +533,7 @@ export function setupCove(app) {
       row.style.setProperty("--stage", "#" + stage.light.toString(16).padStart(6,"0"));
       const icon = make("i",number(index+2));
       const label = make("strong", name);
-      const flags = best ? Object.keys(best).length : 0;
-      const reward = best?.[level] ? " · Rekor " + best[level] + " sn" : flags ? " · " + flags + " rekor" : "";
-      const details = make("span", stage.name + reward);
+      const details = make("span", stage.name);
       const progress = make("progress");
       progress.max = next ? next.minutes - stage.minutes : 1;
       progress.value = next ? minutes - stage.minutes : 1;
@@ -605,7 +597,7 @@ export function setupCove(app) {
   };
   $("#reactions").onclick = () => reactions($("#signals").hidden);
   $("#ready").onclick = () => {
-    if (!live || !app.canStart()) return;
+    if (!game.position().room || !live || !app.canStart()) return;
     app.unlock();
     if (!boarding) chooseLocation();
     setBoarding(boarding ? 0 : departure(Date.now()));
@@ -625,7 +617,12 @@ export function setupCove(app) {
   $("#exitBay").onclick = () => {
     setBoarding(0);
     fleet?.leave();
-    timer();
+    clear();
+    reconnecting(true);
+    $("#dockRetry").hidden = false;
+    $("#headcount").textContent = "Çevrimdışı";
+    $("#writeBay input").placeholder = "Sohbet çevrimdışı";
+    water.focus();
   };
   $("#signals").onclick = event => {
     if (event.target.matches("button")) {
@@ -652,8 +649,8 @@ export function setupCove(app) {
   function match(id) {
     const b = boats.find(item => item.id === id);
     if (!b) return;
-    if (b.mode !== "focus" || b.until <= Date.now()) {
-      say(names[b.id] + ", selam! 👋");
+    if (!game.position().room || b.mode !== "focus" || b.until <= Date.now()) {
+      say(nameOf(b.id) + ", selam! 👋");
       clear();
       return;
     }
@@ -692,6 +689,7 @@ export function setupCove(app) {
     game.stop();
     harbor.hidden = true;
     $(".scene").hidden = false;
+    app.updateTitle();
     history.replaceState(null, "", "#sayac");
     if (!boarding) clearTimeout(interval);
     if (fleet && !live && !chat.children.length) fleet.leave();
@@ -701,6 +699,7 @@ export function setupCove(app) {
     if (!harbor.hidden) return;
     history.replaceState(null, "", location.pathname + location.search);
     $(".scene").hidden = true;
+    app.updateTitle();
     harbor.hidden = false;
     if (!fleet) preview();
     if (!game.start()) {

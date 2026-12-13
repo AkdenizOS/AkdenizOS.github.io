@@ -4,7 +4,7 @@ import { gates } from "./gates.js";
 import { teknokent } from "./teknokent.js";
 import { olbia, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
 import { buildingModel, plazaProps, plazaDetails } from "./campus-models.js";
-import { pose, TAU } from "./world.js";
+import { TAU } from "./world.js";
 import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
 const { abs, hypot, cos, sin, atan2, PI } = Math;
 
@@ -12,27 +12,24 @@ export const guides = [
   {
     x: 1.65,
     z: 6.5,
-    name: "Ada",
     yaw: -0.5,
     lines: [
       "M ile kampüs haritasını aç. Bir yere dokunup hemen gidebilirsin.",
       "Merdivenlerden çık ve E ile fakülteye gir.",
-      "Sınıf numaranı arkadaşlarına söyle, birlikte çalışın."
+      "V ile araç seçebilir, E ile inebilirsin."
     ]
   },
   {
     x: -4.5,
     z: -3.3,
-    name: "Rüzgâr",
     yaw: 0.8,
     lines: ["Kantin solda. Masalarda dört kişilik yer var.", "Koşmak için Shift tuşunu basılı tut."]
   },
   {
     x: 12.6,
     z: 4.8,
-    name: "Duru",
     yaw: -1,
-    lines: ["Gölete uğradın mı? Kıyısında balık tutabilirsin.", "Ortak tur her dakika başında başlar."]
+    lines: ["Gölete uğradın mı? Kıyısında balık tutabilirsin.", "Olbia’da kafelere uğramayı unutma."]
   }
 ];
 const props = [...courtyardProps, ...guides.map((o) => [o.x, o.z, 0.34]), ...plazaProps];
@@ -601,15 +598,6 @@ function streetGrid() {
       }
   return grid;
 }
-function star(m) {
-  const pt = (i) => {
-    const a = (i * PI) / 5,
-      s = i % 2 ? 0.195 : 0.414;
-    return [s * sin(a), s * cos(a), 0];
-  };
-  for (let i = 0; i < 10; i++)
-    for (const side of [-1, 1]) m.face(i % 2 ? 0xffb526 : 0xffe55c, [0, 0, 0.14 * side], pt(i), pt(i + 1));
-}
 export function campus(r) {
   const facultyDraw = faculty(r),
     plaza = r.mesh(plazaDetails);
@@ -622,7 +610,6 @@ export function campus(r) {
   const water = r.mesh((m) => {
     ponds.forEach((o) => polygon(m, o.p, ...surfaces.water));
   });
-  const token = r.mesh(star);
   const cache = new Map();
   // Only retain recently visible tiles. Creation is spread across frames while travelling.
   let frame = 0,
@@ -682,10 +669,5 @@ export function campus(r) {
           cache.delete(id);
         }
   }
-  return {
-    outdoor,
-    treasure(x, y, z, t) {
-      token(pose(x, y + 0.95 + 0.12 * sin(t * 3), z, t * 1.8), 3);
-    }
-  };
+  return { outdoor };
 }

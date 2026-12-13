@@ -34,20 +34,3 @@ export function indoors(p, dx, dz) {
     }
   return [x, z];
 }
-export function trial(course, now) {
-  const gates = [
-    [6.9, 5.9],
-    [6.9, -5.5],
-    [0, -5.5],
-    [-6.9, -5.5],
-    [-6.9, 5.9],
-    [0, 5.9],
-    [0, 0]
-  ].slice(0, course.level + 3);
-  return { course, gates, step: 0, now, deadline: now + 12 + course.level * 3 };
-}
-export function advanceTrial(run, p, elapsed) {
-  if (elapsed > run.deadline) return "lost";
-  const [x, z] = run.gates[run.step];
-  if (Math.hypot(p.x - x, p.z - z) < 1.05) return ++run.step === run.gates.length ? "won" : "gate";
-}
