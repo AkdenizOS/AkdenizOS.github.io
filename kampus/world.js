@@ -207,6 +207,7 @@ precision highp float;
 precision highp sampler2DShadow;
 in vec3 p,n,tint;
 uniform sampler2DShadow shade;
+uniform sampler2D clouds;
 uniform mat4 lightVP;
 uniform vec3 eye, hero;
 uniform bool lightweight;
@@ -237,9 +238,12 @@ void main(){
   vec3 air=vec3(.80,.916,.97);
   vec3 c=tint;
   if(kind==2){
-    c=mix(air,vec3(.15,.58,.91),smoothstep(-.06,.52,ray.y));
-    float cloud=noise(ray.xz/max(.1,ray.y)*2.+time*.007);
-    c=mix(c,vec3(.98,.98,1.),smoothstep(.58,.92,cloud)*smoothstep(.08,.28,ray.y)*.72);
+    c=mix(air,vec3(.155,.552,.944),smoothstep(-.09,.54,ray.y));
+    vec2 uv=(ray.xz/(.27+max(0.,ray.y))*4.4+time*vec2(.014,.006))/256.;
+    float cloud=.52*texture(clouds,uv).r+.26*texture(clouds,uv*2.3).r
+               +.14*texture(clouds,uv*5.7).r+.08*texture(clouds,uv*14.6).r;
+    vec3 white=mix(vec3(.69,.81,.98),vec3(1.,.99,.98),smoothstep(.54,.80,cloud));
+    c=mix(c,white,smoothstep(.47,.655,cloud)*smoothstep(.04,.25,ray.y));
     c+=vec3(.35,.21,.09)*pow(max(0.,dot(ray,sun)),9.);
     frag=vec4(c,1.); return;
   }
@@ -280,8 +284,8 @@ void main(){
     if(dot(N,ray)>0.) N=-N;
     float light=max(dot(N,sun),0.);
     float lit=shadow(p+N*.029);
-    vec3 fill=mix(vec3(.62,.54,.55),vec3(.74,.84,1.),N.y*.5+.5);
-    c=tint*(fill*.86+vec3(.57,.47,.27)*lit*light)+vec3(.04,.036,.045);
+    vec3 fill=mix(vec3(.65,.55,.55),vec3(.76,.85,1.),N.y*.5+.5);
+    c=tint*(fill*.86+vec3(.595,.47,.27)*lit*light)+vec3(.046,.036,.051);
     c+=.07*pow(1.-abs(dot(N,ray)),4.)*light;
     if(!lightweight && p.y<.96) c*=.86+.18*noise(p.xz*.19)+.11*noise(p.xz*2.);
     c*=.86+.14*smoothstep(-.1,1.8,p.y);
@@ -330,6 +334,20 @@ export function renderer(canvas) {
     const pr = program(vertex, fragment(kind));
     return { pr, ...locations(pr) };
   });
+  // A shared noise tile gives clouds fine edges with filtered samples even at the horizon.
+  const noise = new Uint8Array(256 * 256);
+  let seed = 71;
+  for (let i = 0; i < noise.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    noise[i] = seed >>> 24;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, noise);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.useProgram(programs[2].pr);
+  gl.uniform1i(gl.getUniformLocation(programs[2].pr, "clouds"), 1);
+  gl.activeTexture(gl.TEXTURE0);
   const sunlight = multiply(
     [1 / 46, 0, 0, 0, 0, 1 / 46, 0, 0, 0, 0, -1 / 100, 0, 0, 0, 0, 1],
     view([0, 0, 0], unit([-0.55, 1, 0.46]))
@@ -393,7 +411,8 @@ export function renderer(canvas) {
     };
     return draw;
   }
-  const sky = mesh((m) => m.box(0, 0, 0, 0, 560, 560, 560));
+  // Keep the corners inside the 400 m far plane for every camera angle.
+  const sky = mesh((m) => m.box(0, 0, 0, 0, 456, 456, 456));
   function camera(position, target, wide = 0, aim = target) {
     width = canvas.clientWidth;
     height = canvas.clientHeight;

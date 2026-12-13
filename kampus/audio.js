@@ -1,0 +1,219 @@
+let context;
+let waves;
+let volume;
+
+export function unlock() {
+  if (!window.AudioContext) return false;
+  context ??= new AudioContext();
+  if (context.state === "suspended") context.resume();
+  return true;
+}
+
+export function chime() {
+  if (!context) return;
+  [523.25, 659.25, 783.99].forEach((pitch, index) => {
+    const start = context.currentTime + index * .21;
+    const tone = context.createOscillator();
+    const gain = context.createGain();
+    tone.frequency.value = pitch;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(.14, start + .025);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + 1.6);
+    tone.connect(gain).connect(context.destination);
+    tone.start(start);
+    tone.stop(start + 1.65);
+  });
+}
+
+export function setVolume(level) {
+  if (volume) volume.gain.setTargetAtTime(level / 100, context.currentTime, .1);
+}
+
+export function toggleWaves(level) {
+  if (!unlock()) return false;
+  if (waves) {
+    setVolume(0);
+    waves.stop(context.currentTime + .5);
+    waves = volume = null;
+    return false;
+  }
+  // A stereo noise loop with a slow swell. No audio files or per-frame work.
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(2, rate * 18, rate);
+  for (let channel = 0; channel < 2; channel++) {
+    const samples = buffer.getChannelData(channel);
+    let low = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const phase = 2 * Math.PI * i / samples.length;
+      const swell = (1 + Math.sin(phase * 3 + .6 * Math.sin(phase) + channel * .25)) / 2;
+      const noise = Math.random() * 2 - 1;
+      low += (.05 + swell * .08) * (noise - low);
+      samples[i] = low * (.1 + .38 * swell) + noise * .023 * swell;
+    }
+  }
+  waves = context.createBufferSource();
+  waves.buffer = buffer;
+  waves.loop = true;
+  volume = context.createGain();
+  volume.gain.value = 0;
+  setVolume(level);
+  waves.connect(volume).connect(context.destination);
+  waves.start();
+  return true;
+}
+
+// Game sounds share the context but keep their own level and lifetime.
+let gameLevel = .35;
+let bus, engine, previousVehicle = 0, previousFoot, previousLanding, braking;
+const sounds = new Map();
+const mutedEffects = new Set();
+
+export function setEffectEnabled(effect, enabled) {
+  if (enabled) mutedEffects.delete(effect);
+  else {
+    mutedEffects.add(effect);
+    if (effect === "engine") quietEngine();
+  }
+}
+
+function output() {
+  if (!bus) {
+    bus = context.createGain();
+    bus.gain.value = gameLevel;
+    bus.connect(context.destination);
+  }
+  return bus;
+}
+
+export function setGameVolume(percent) {
+  gameLevel = Math.max(0, Math.min(100, percent)) / 100;
+  if (!gameLevel) stopGameAudio();
+  else if (bus) bus.gain.setTargetAtTime(gameLevel, context.currentTime, .015);
+}
+
+function tone(start, end, duration, level, hold = 0) {
+  const t = context.currentTime;
+  const source = context.createOscillator();
+  const gain = context.createGain();
+  source.type = hold ? "triangle" : "sine";
+  source.frequency.setValueAtTime(start, t);
+  source.frequency.exponentialRampToValueAtTime(end, t + duration);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(level, t + .012);
+  if (hold) gain.gain.setValueAtTime(level, t + hold);
+  gain.gain.exponentialRampToValueAtTime(.00001, t + duration);
+  source.connect(gain).connect(output());
+  source.start(t);
+  source.stop(t + duration + .01);
+}
+
+export function gameTone(effect, start, end, duration) {
+  if (!mutedEffects.has(effect) && gameLevel && context?.state === "running") tone(start, end, duration, .2);
+}
+
+export function horn(vehicle, gain = 1) {
+  if (mutedEffects.has("horn") || !gameLevel || context?.state !== "running" || gain <= 0) return;
+  const level = .17 * Math.min(1, gain);
+  if (vehicle === 3) {
+    tone(408, 398, .23, level, .14);
+    tone(514, 501, .22, level * .75, .13);
+  } else if (vehicle === 2) tone(626, 607, .17, level, .1);
+  else if (vehicle === 1) tone(997, 984, .13, level * .75, .072);
+}
+
+// Bake the soft impact, shoe scuff and brake hiss once. Each hit only needs a short source.
+function contact(kind, rate, level) {
+  if (!sounds.has(kind)) {
+    const brake = kind === "brake";
+    const size = Math.ceil(context.sampleRate * (brake ? .28 : .17));
+    const buffer = context.createBuffer(1, size, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    let low = 0;
+    for (let i = 0; i < size; i++) {
+      const t = i / context.sampleRate;
+      low += (Math.random() * 2 - 1 - low) * (brake ? .29 : .12);
+      const pitch = brake ? 1470 - 1040 * t : 142 - 295 * t;
+      const body = Math.sin(2 * Math.PI * pitch * t) * (brake ? .06 : .38);
+      data[i] = (body + low) * Math.min(1, t * (brake ? 50 : 350)) * Math.exp(-(brake ? 18 : 39) * t);
+    }
+    sounds.set(kind, buffer);
+  }
+  const source = context.createBufferSource();
+  source.buffer = sounds.get(kind);
+  source.playbackRate.value = rate;
+  const gain = context.createGain();
+  gain.gain.value = level;
+  source.connect(gain).connect(output());
+  source.start();
+}
+
+function quietEngine() {
+  if (!engine) return;
+  engine.gain.gain.setTargetAtTime(0, context.currentTime, .018);
+  engine.source.stop(context.currentTime + .1);
+  engine = null;
+}
+
+export function stopGameAudio() {
+  quietEngine();
+  if (bus) bus.gain.setTargetAtTime(0, context.currentTime, .008);
+  bus = previousVehicle = previousFoot = previousLanding = braking = undefined;
+}
+
+function motor(vehicle, speed, dt) {
+  if (speed < .2) return quietEngine();
+  if (!engine) {
+    const source = context.createOscillator();
+    const gain = context.createGain();
+    if (vehicle !== 1) {
+      const harmonics = vehicle === 2 ? [0, .7, .3, .65, .15, .29] : [0, 1, .62, .18, .25];
+      source.setPeriodicWave(context.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
+    }
+    gain.gain.value = 0;
+    source.connect(gain).connect(output());
+    source.start();
+    engine = { source, gain, delay: 0, speed: -1 };
+  }
+  // Smooth pitch changes at audio rate, even when rendering at a low frame rate.
+  engine.delay -= dt;
+  if (engine.delay > 0 || speed === engine.speed) return;
+  engine.delay = .04;
+  const t = context.currentTime;
+  const pitch = vehicle === 1 ? 182 + 30 * speed : vehicle === 2 ? 63 + 6 * speed : 41 + 3 * speed;
+  const level = vehicle === 1 ? .024 + .002 * speed : .081 + .003 * speed;
+  if (engine.speed < 0) engine.source.frequency.value = pitch;
+  else engine.source.frequency.setTargetAtTime(pitch, t, .055);
+  engine.speed = speed;
+  engine.gain.gain.setTargetAtTime(level, t, .05);
+}
+
+export function gameAudio(player, dt) {
+  if (!gameLevel || context?.state !== "running") return;
+  const { vehicle, speed, step, jump, landing, sprint, room, seat } = player;
+  if (vehicle !== previousVehicle) {
+    quietEngine();
+    if (previousVehicle !== undefined && !mutedEffects.has("doors")) {
+      contact("step", vehicle ? .71 : .92, .83);
+      tone(vehicle ? 260 : 435, vehicle ? 435 : 260, .145, .085);
+    }
+    previousVehicle = vehicle;
+    braking = false;
+  }
+  // Foot contact in students.js happens at quarter and three-quarter stride.
+  const foot = Math.cos(step) < 0;
+  if (vehicle) {
+    const pace = Math.abs(speed);
+    if (!mutedEffects.has("engine")) motor(vehicle, pace, dt);
+    if (player.braking && !braking && pace > 2 && !mutedEffects.has("brake")) contact("brake", .85 + pace * .015, .34);
+    braking = player.braking;
+  } else if (!seat && !jump) {
+    if (landing > previousLanding) {
+      if (!mutedEffects.has("landing")) contact("step", .74, .99);
+    } else if (foot !== previousFoot && previousFoot !== undefined && player.run > .1 &&
+               !mutedEffects.has(sprint > .5 ? "run" : "walk")) {
+      contact("step", (room ? 1.18 : 1) * (foot ? .96 : 1.04), .12 + .08 * sprint);
+    }
+  }
+  previousFoot = foot;
+  previousLanding = landing;
+}

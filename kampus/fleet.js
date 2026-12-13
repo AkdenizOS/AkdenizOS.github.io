@@ -2,6 +2,8 @@ import { MINUTE } from "./timer.js";
 
 export const hues = [0, 176, 37, 228, 101, 278, 203, 321];
 export const spawn = { x: 0, z: 12, yaw: 3.14, jump: 0, rod: 0, room: 0, vehicle: 0, braking: false };
+export const passengerSeats = [0, 0, 1, 3];
+export const boardingDistance = 3.6;
 const validId = id => Number.isInteger(id) && id >= 0 && id < hues.length;
 export const departure = now => (Math.floor(now / MINUTE) + 1) * MINUTE;
 
@@ -49,9 +51,26 @@ function cleanText(value) {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 120) : "";
 }
 
+function dismount(ship) {
+  delete ship.driver;
+  delete ship.passenger;
+  ship.vehicle = 0;
+  ship.braking = false;
+}
+
 // The first tab owns the roster. A connection only controls its assigned boat.
 export function harbor() {
   const members = new Map();
+
+  function release(driver) {
+    let occupied = false;
+    for (const { boat } of members.values()) {
+      if (boat.driver !== driver) continue;
+      dismount(boat);
+      occupied = true;
+    }
+    return occupied;
+  }
 
   function broadcast(packet) {
     for (const member of members.values()) member.send(packet);
@@ -70,6 +89,8 @@ export function harbor() {
         if (data.type !== "hello") return;
         const requested = boat(data);
         if (!requested) return;
+        // A reconnecting passenger needs a seat in the new roster first.
+        if (data.passenger !== undefined || data.driver !== undefined) dismount(requested);
         const busy = new Set(Array.from(members.values(), m => m.boat.id));
         if (busy.size === hues.length) return send({ type: "full" });
         while (busy.has(requested.id)) requested.id = (requested.id + 1) % hues.length;
@@ -92,11 +113,45 @@ export function harbor() {
         broadcast({ type: "say", id: ship.id, text });
         return;
       }
-      if (data.type === "move") {
+      if (data.type === "horn") {
+        if (!ship.vehicle || ship.passenger || now - member.lastHorn < 650) return;
+        member.lastHorn = now;
+        broadcast({ type: "horn", id: ship.id });
+        return;
+      }
+      if (data.type === "board") {
+        const group = [...members.values()];
+        const driver = group.find(m => m.boat.id === data.driver);
+        const car = driver?.boat;
+        if (!car || car.passenger || ship.vehicle || ship.room || ship.jump || ship.rod ||
+            Math.hypot(car.x - ship.x, car.z - ship.z) > boardingDistance ||
+            (driver.speed > 2 && now - driver.lastMove < 300)) return member.send({ type: "denied" });
+        let seat = 1;
+        while (group.some(m => m.boat.driver === car.id && m.boat.passenger === seat)) seat++;
+        if (seat > passengerSeats[car.vehicle]) return member.send({ type: "denied" });
+        Object.assign(ship, position(car), { driver: car.id, passenger: seat });
+        member.lastMove = undefined;
+      } else if (data.type === "unboard") {
+        if (!ship.passenger) return;
+        dismount(ship);
+      } else if (data.type === "move") {
+        if (ship.passenger) return;
         const coords = position(data);
-        if (!coords || now - member.lastMove < 50) return;
+        if (!coords) return;
+        const changed = coords.vehicle !== ship.vehicle;
+        const elapsed = now - member.lastMove;
+        if (!changed && elapsed < 50) return;
+        const released = changed && release(ship.id);
+        // A stopped vehicle sends no further updates. Expire the estimate after a short silence.
+        const seconds = Math.min(elapsed || 86, 300) / 1000;
+        member.speed = changed || !coords.vehicle ? 0 : Math.hypot(ship.x - coords.x, ship.z - coords.z) / seconds;
         member.lastMove = now;
         Object.assign(ship, coords);
+        if (released) return publish();
+        // Only the driver transmits movement. Keep snapshots current for late arrivals.
+        if (passengerSeats[ship.vehicle]) {
+          for (const { boat } of members.values()) if (boat.driver === ship.id) Object.assign(boat, coords);
+        }
         broadcast({ type: "move", id: ship.id, ...coords });
         return;
       } else if (data.type === "status") {
@@ -108,7 +163,11 @@ export function harbor() {
       publish();
     },
     remove(key) {
-      if (members.delete(key)) publish();
+      const member = members.get(key);
+      if (!member) return;
+      release(member.boat.id);
+      members.delete(key);
+      publish();
     }
   };
 }
@@ -119,6 +178,18 @@ export function acceptView(packet) {
   const boats = packet.boats.map(boat);
   if (boats.some(b => !b) || !boats.some(b => b.id === packet.me) ||
       new Set(boats.map(b => b.id)).size !== boats.length) return;
+  for (const [i, rider] of boats.entries()) {
+    const { driver, passenger } = packet.boats[i];
+    if (driver === undefined && passenger === undefined) continue;
+    const j = boats.findIndex(b => b.id === driver);
+    const car = boats[j];
+    if (!car || packet.boats[j].passenger !== undefined || !Number.isInteger(passenger) ||
+        passenger < 1 || passenger > passengerSeats[car.vehicle] ||
+        boats.some(b => b.driver === driver && b.passenger === passenger) ||
+        rider.vehicle !== car.vehicle || rider.x !== car.x || rider.z !== car.z ||
+        rider.yaw !== car.yaw || rider.braking !== car.braking) return;
+    Object.assign(rider, { driver, passenger });
+  }
   return { boats, me: packet.me };
 }
 
@@ -169,6 +240,10 @@ export function openFleet(code, events) {
     } else if (packet.type === "move" && validId(packet.id)) {
       const coords = position(packet);
       if (coords) events.move(packet.id, coords);
+    } else if (packet.type === "horn" && validId(packet.id)) {
+      events.horn(packet.id);
+    } else if (packet.type === "denied") {
+      events.denied();
     } else if (packet.type === "say" && validId(packet.id)) {
       const text = cleanText(packet.text);
       if (text) events.message(packet.id, text);
