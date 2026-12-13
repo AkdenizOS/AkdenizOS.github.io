@@ -2,7 +2,7 @@ import { areas, boundary, buildings, places, roads } from "./campus-data.js";
 import { bounds, edge, inside, rayHit, triangles } from "./campus-geometry.js";
 import { gates } from "./gates.js";
 import { teknokent } from "./teknokent.js";
-import { olbia, olbiaModel, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
+import { olbia, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
 import { buildingModel, plazaProps, plazaDetails } from "./campus-models.js";
 import { pose, TAU } from "./world.js";
 import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
@@ -323,48 +323,64 @@ function field(m, { p, sport }) {
   }
 }
 function terrain(m) {
-  m.face(0x9dc76e, [-1800, 0.94, -1800], [-1800, 0.94, 1800], [1800, 0.94, 1800], [1800, 0.94, -1800]);
   for (const a of areas)
     if (a.type !== "water") {
       polygon(m, a.p, ...surfaces[a.type]);
       if (a.type === "pitch") field(m, a);
     }
+  m.face(0x9dc76e, [-1800, 0.94, -1800], [-1800, 0.94, 1800], [1800, 0.94, 1800], [1800, 0.94, -1800]);
+}
+
+// Group by segment, since a single campus road can extend over a kilometre.
+function roadGrid() {
+  const grid = new Map(), size = cell * 3;
   for (const road of roads) {
-    const { p, w } = road,
-      foot = footway(road);
+    const { p, w } = road;
     for (let i = 2; i < p.length; i += 2) {
-      const x = p[i - 2],
-        z = p[i - 1],
-        u = p[i],
-        v = p[i + 1],
-        len = hypot(u - x, v - z);
-      // Fill the outer bend where the two road strips diverge.
-      if (i > 2 || (p[0] === p.at(-2) && p[1] === p.at(-1))) {
-        const dx = x - p.at(i === 2 ? -4 : i - 4),
-          dz = z - p.at(i === 2 ? -3 : i - 3),
-          prev = hypot(dx, dz);
-        if (prev && len) {
-          const side = dx * (v - z) - dz * (u - x) > 0 ? 1 : -1;
-          function joint(r, c, y) {
-            m.face(
-              c,
-              [x, y, z],
-              [x + (side * r * dz) / prev, y, z - (side * r * dx) / prev],
-              [x + (side * r * (v - z)) / len, y, z - (side * r * (u - x)) / len]
-            );
-          }
-          if (!foot) joint(w / 2 + 0.8, 0xdad4bc, 0.994);
-          joint(w / 2, foot ? 0xe2cfb3 : 0x737984, foot ? 0.998 : 1.005);
-        }
+      const x = p[i - 2], z = p[i - 1], u = p[i], v = p[i + 1];
+      const a = Math.floor((x + u) / (2 * size)), b = Math.floor((z + v) / (2 * size));
+      const id = key(a, b);
+      let tile = grid.get(id);
+      if (!tile) {
+        tile = { x: (a + 0.5) * size, z: (b + 0.5) * size, r: 0, segments: [] };
+        grid.set(id, tile);
       }
-      if (!foot) strip(m, x, z, u, v, w + 1.6, 0xdad4bc, 0.994);
-      strip(m, x, z, u, v, w, foot ? 0xe2cfb3 : 0x737984, foot ? 0.998 : 1.005);
-      if (!foot && w >= 6)
-        for (let d = 0; d + 2 < len; d += 6) {
-          const pt = (t) => [x + ((u - x) * t) / len, z + ((v - z) * t) / len];
-          strip(m, ...pt(d), ...pt(d + 2), 0.12, 0xf0eadd, 1.012);
-        }
+      tile.r = Math.max(tile.r, Math.max(hypot(x - tile.x, z - tile.z), hypot(u - tile.x, v - tile.z)) + w / 2 + 1);
+      tile.segments.push({ p, w, i, foot: footway(road) });
     }
+  }
+  return [...grid.values()];
+}
+function roadSurface(m, segments) {
+  for (const { p, w, i, foot } of segments) {
+    const x = p[i - 2], z = p[i - 1], u = p[i], v = p[i + 1];
+    const len = hypot(u - x, v - z);
+    // Fill the outer bend where the two road strips diverge.
+    if (i > 2 || (p[0] === p.at(-2) && p[1] === p.at(-1))) {
+      const dx = x - p.at(i === 2 ? -4 : i - 4),
+        dz = z - p.at(i === 2 ? -3 : i - 3),
+        prev = hypot(dx, dz);
+      if (prev && len) {
+        const side = dx * (v - z) - dz * (u - x) > 0 ? 1 : -1;
+        function joint(r, c, y) {
+          m.face(
+            c,
+            [x, y, z],
+            [x + (side * r * dz) / prev, y, z - (side * r * dx) / prev],
+            [x + (side * r * (v - z)) / len, y, z - (side * r * (u - x)) / len]
+          );
+        }
+        if (!foot) joint(w / 2 + 0.8, 0xdad4bc, 0.994);
+        joint(w / 2, foot ? 0xe2cfb3 : 0x737984, foot ? 0.998 : 1.005);
+      }
+    }
+    if (!foot) strip(m, x, z, u, v, w + 1.6, 0xdad4bc, 0.994);
+    strip(m, x, z, u, v, w, foot ? 0xe2cfb3 : 0x737984, foot ? 0.998 : 1.005);
+    if (!foot && w >= 6)
+      for (let d = 0; d + 2 < len; d += 6) {
+        const pt = (t) => [x + ((u - x) * t) / len, z + ((v - z) * t) / len];
+        strip(m, ...pt(d), ...pt(d + 2), 0.12, 0xf0eadd, 1.012);
+      }
   }
 }
 function busStop(m, x, z) {
@@ -377,6 +393,7 @@ function busStop(m, x, z) {
 const flora = new Map();
 for (const b of [...roads, ...areas]) cache(b, flora);
 const groves = new Map();
+const groveDensity = 0.68;
 function treeAt(x, z, r) {
   return trees(Math.floor(x / cell), Math.floor(z / cell)).some((t) => hypot(t.x - x, t.z - z) < r + 0.22);
 }
@@ -386,7 +403,7 @@ function trees(i, j) {
   const items = [];
   let seed = (i * 57331 + j * 149 + 673) >>> 0;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const local = flora.get(key(i, j)) || [];
+  const local = flora.get(id) || [];
   for (let a = 0; a < 36; a++) {
     const x = (i + ((a % 6) + 0.12 + 0.75 * rand()) / 6) * cell,
       z = (j + (Math.floor(a / 6) + 0.12 + 0.75 * rand()) / 6) * cell;
@@ -394,6 +411,7 @@ function trees(i, j) {
       style = rand(),
       odds = rand();
     if (
+      odds > groveDensity ||
       gates.some(g => abs(g.x-x)<20 && abs(g.z-z)<20) ||
       inMarket(x, z) ||
       (x > 388 && x < 422 && z > -448 && z < -297) ||
@@ -414,7 +432,7 @@ function trees(i, j) {
       })
     )
       continue;
-    let density = 0.42;
+    let density = 0.27;
     for (const b of local) {
       if (b.w) {
         if (edge(b.p, x, z, true).d < b.w / 2 + 1.4) {
@@ -422,8 +440,8 @@ function trees(i, j) {
           break;
         }
       } else if (inside(b.p, x, z)) {
-        if (b.type === "trees") density = 1;
-        else if (b.type === "grass") density = Math.max(0.63, density);
+        if (b.type === "trees") density = groveDensity;
+        else if (b.type === "grass") density = Math.max(0.39, density);
         else {
           density = 0;
           break;
@@ -436,7 +454,8 @@ function trees(i, j) {
   groves.set(id, items);
   return items;
 }
-function vegetation(m, i, j, close) {
+function vegetation(m, i, j, close, fixtures) {
+  if (fixtures) for (const item of fixtures) item.build(m, item.x, item.z);
   for (const { x, z, h, style } of trees(i, j)) {
     const pine = style < 0.32,
       w = h * (pine ? 0.16 : 0.34),
@@ -521,9 +540,52 @@ function approaches(m) {
     strip(m, a, b, a + 3 * sin(angle), b + 3 * cos(angle), 9, 0xe5d2ae, 0.989);
   }
 }
-function fixtures(m) {
-  approaches(m);
-  for (const p of places) if (p.type === "bus_stop") busStop(m, p.x, p.z);
+function lamp(m, x, z) {
+  m.lathe(
+    0x425767,
+    x,
+    1,
+    z,
+    [
+      [0.18, 0],
+      [0.08, 0.7],
+      [0.065, 5.8]
+    ],
+    5
+  );
+  m.lathe(
+    0xffebb5,
+    x,
+    6.8,
+    z,
+    [
+      [0.12, 0],
+      [0.37, 0.46]
+    ],
+    6
+  );
+  m.lathe(
+    0x385169,
+    x,
+    7.26,
+    z,
+    [
+      [0.46, 0],
+      [0.08, 0.12]
+    ],
+    6
+  );
+}
+
+// Keep street furniture in the same 64 m cells as the trees to share visibility and mesh lifetime.
+function streetGrid() {
+  const grid = new Map();
+  function add(x, z, build) {
+    const id = key(Math.floor(x / cell), Math.floor(z / cell));
+    if (!grid.has(id)) grid.set(id, []);
+    grid.get(id).push({ x, z, build });
+  }
+  for (const p of places) if (p.type === "bus_stop") add(p.x, p.z, busStop);
   for (const { p, w } of roads)
     if (w >= 6)
       for (let i = 2; i < p.length; i += 2) {
@@ -534,42 +596,10 @@ function fixtures(m) {
           const x = p[i - 2] + (d * dx + dz * (w / 2 + 0.56)) / l,
             z = p[i - 1] + (d * dz - dx * (w / 2 + 0.56)) / l;
           if ((abs(x) < 26 && abs(z) < 34) || gates.some(g => hypot(g.x - x, g.z - z) < 28)) continue;
-          m.lathe(
-            0x425767,
-            x,
-            1,
-            z,
-            [
-              [0.18, 0],
-              [0.08, 0.7],
-              [0.065, 5.8]
-            ],
-            5
-          );
-          m.lathe(
-            0xffebb5,
-            x,
-            6.8,
-            z,
-            [
-              [0.12, 0],
-              [0.37, 0.46]
-            ],
-            6
-          );
-          m.lathe(
-            0x385169,
-            x,
-            7.26,
-            z,
-            [
-              [0.46, 0],
-              [0.08, 0.12]
-            ],
-            6
-          );
+          add(x, z, lamp);
         }
       }
+  return grid;
 }
 function star(m) {
   const pt = (i) => {
@@ -583,8 +613,12 @@ function star(m) {
 export function campus(r) {
   const facultyDraw = faculty(r),
     plaza = r.mesh(plazaDetails);
-  const land = r.mesh(terrain),
-    details = r.mesh(fixtures);
+  const street = streetGrid();
+  const pavement = roadGrid();
+  const land = r.mesh((m) => {
+    terrain(m);
+    approaches(m);
+  });
   const water = r.mesh((m) => {
     ponds.forEach((o) => polygon(m, o.p, ...surfaces.water));
   });
@@ -607,19 +641,22 @@ export function campus(r) {
   function outdoor({ x, z }) {
     frame++;
     budget = performance.now() + 3;
-    land(undefined, 0, false);
-    water(undefined, 1);
-    details();
+    const light = r.lightweight();
     facultyDraw(x, z);
     for (const g of gates) if (r.visible(g.x, 5, g.z, 65)) draw(g, g.model, 4);
     if (r.visible(-350, 4, 810, 159)) {
       const close = hypot(x + 350, z - 810) < 183;
       draw(close ? "bazaar" : "roofs", (m) => olbiaModel(m, close), close ? 4 : 0);
+      if (close) {
+        for (const row of storefronts)
+          if (r.visible(row.x, 3, row.z, row.r + 4) && hypot(x - row.x, z - row.z) < (light ? 55 : 105) + row.r)
+            draw(row, row.build, 4, true);
+      }
     }
     if (r.visible(0, 4, 10, 27)) plaza(undefined, 4);
     for (const b of blocks) {
       if (!r.visible(b.x, 9, b.z, b.r + 12)) continue;
-      const close = hypot(Math.max(0, b.left - x, x - b.right), Math.max(0, b.back - z, z - b.front)) < 67;
+      const close = hypot(Math.max(0, b.left - x, x - b.right), Math.max(0, b.back - z, z - b.front)) < (light ? 44 : 67);
       if (!close || !draw(b, (m) => teknokent(m, b, true) || buildingModel(m, b, true), 4, true))
         draw(b.p, (m) => teknokent(m, b, false) || buildingModel(m, b, false), 0);
     }
@@ -630,9 +667,14 @@ export function campus(r) {
         const a = (i + 0.5) * cell,
           b = (j + 0.5) * cell;
         if (!r.visible(a, 5, b, 46)) continue;
-        const close = hypot(a - x, b - z) < 101;
-        draw(2 * key(i, j) + Number(close), (m) => vegetation(m, i, j, close), close ? 4 : 0, true);
+        const close = hypot(a - x, b - z) < (light ? 48 : 101);
+        const id = key(i, j);
+        draw(2 * id + Number(close), (m) => vegetation(m, i, j, close, street.get(id)), close ? 4 : 0, true);
       }
+    for (const tile of pavement)
+      if (r.visible(tile.x, 1, tile.z, tile.r)) draw(tile, m => roadSurface(m, tile.segments), 0);
+    water(undefined, 1);
+    land(undefined, 0, false);
     if (frame % 30 === 0)
       for (const [id, item] of cache)
         if (frame - item.frame > 90 || (cache.size > 165 && item.frame < frame - 2)) {

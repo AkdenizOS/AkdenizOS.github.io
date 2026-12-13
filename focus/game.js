@@ -37,6 +37,7 @@ const mappings = {
   ShiftRight: "fast"
 };
 const round = (x) => Math.round(x * 100) / 100;
+
 export function createGame(events) {
   const canvas = $("#water");
   const radar = $("#radar").getContext("2d");
@@ -59,6 +60,22 @@ export function createGame(events) {
     currentStop,
     nextStopCheck = 0;
   const banner = $("#region");
+  const graphics = $("#graphics");
+  const graphicsKey = "akdenizos-odak-graphics";
+  try {
+    const mode = localStorage.getItem(graphicsKey);
+    if (mode === "high" || mode === "low") graphics.value = mode;
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  function quality(light) {
+    r?.setLightweight(light);
+    $("#cove").classList.toggle("lightweight", light);
+  }
+  graphics.onchange = () => {
+    quality(graphics.value === "low");
+    try {
+      localStorage.setItem(graphicsKey, graphics.value);
+    } catch { /* Keep the selected mode in memory. */ }
+  };
   const feet = (x, z, room = 0) => (room ? 1.02 : ground(x, z));
   function character(id, coords) {
     return {
@@ -207,6 +224,7 @@ export function createGame(events) {
     if (!r) {
       r = renderer(canvas);
       if (!r) return false;
+      quality(graphics.value === "low");
       world = campus(r);
       models = students(r);
       rides = vehicles(r);
@@ -446,7 +464,7 @@ export function createGame(events) {
       return;
     }
     if (e.defaultPrevented) return;
-    if (document.activeElement.matches("input,textarea")) {
+    if (document.activeElement.matches("input,textarea,select")) {
       if (e.key === "Escape") {
         e.preventDefault();
         canvas.focus();
@@ -742,6 +760,10 @@ export function createGame(events) {
         : [target[0] - ahead * sin(angle), target[1], target[2] - ahead * cos(angle)]
     );
   }
+  // Avoid repeating attribute mutations on every animation frame.
+  function setHidden(el, hidden) {
+    if (el.hidden !== hidden) el.hidden = hidden;
+  }
   function pin(p, el) {
     if (!el) return;
     const [cx, , cz] = r.eye();
@@ -750,11 +772,11 @@ export function createGame(events) {
       (p === player && (run || (!p.room && currentStop && hypot(p.x, p.z) > 35 && players.size === 1))) ||
       behindWall
     ) {
-      el.hidden = true;
+      setHidden(el, true);
       return;
     }
     const pt = r.project(p.x, p.y + p.jump + (p.seat ? 1.58 : [1.96, 2.07, 1.91, 1.64][p.vehicle]), p.z);
-    el.hidden = !pt || pt.depth > 25 || pt.y < 0 || pt.x < 0 || pt.x > canvas.clientWidth;
+    setHidden(el, !pt || pt.depth > 25 || pt.y < 0);
     if (!el.hidden) {
       el.style.transform =
         "translate3d(" + Math.round(pt.x) + "px," + Math.round(pt.y) + "px,0) translate(-50%,-100%)";
@@ -772,7 +794,7 @@ export function createGame(events) {
           Object.assign(p, b, { y: feet(b.x, b.z, b.room) });
         if (p.room !== player.room) {
           const tag = p.tag || events.tag(p.id);
-          if (tag) tag.hidden = true;
+          if (tag) setHidden(tag, true);
           continue;
         }
         if (b) {
@@ -809,7 +831,7 @@ export function createGame(events) {
         }
         if (d > 42 || !r.visible(p.x, p.y + 1, p.z, 3)) {
           const tag = p.tag || events.tag(p.id);
-          if (tag) tag.hidden = true;
+          if (tag) setHidden(tag, true);
           continue;
         }
       }
@@ -821,7 +843,7 @@ export function createGame(events) {
     }
     const prompt = $("#prompt");
     const [label] = action();
-    prompt.hidden = !label || dialogue > elapsed;
+    setHidden(prompt, !label || dialogue > elapsed);
     prompt.classList.toggle("bite", player.rod === 2);
     if (prompt.lastElementChild.textContent !== label) prompt.lastElementChild.textContent = label;
   }
@@ -835,8 +857,8 @@ export function createGame(events) {
     const { room, x, z } = player;
     const course = rooms[room - 2];
     const back = $("#leaveRoom");
-    back.hidden = !room;
-    $("#transport").hidden = !!room;
+    setHidden(back, !room);
+    setHidden($("#transport"), !!room);
     $("#cove").classList.toggle("driving", !!player.vehicle);
     const symbol = player.vehicle ? "■" : "↑";
     if (jumpButton.textContent !== symbol) {
@@ -851,7 +873,7 @@ export function createGame(events) {
       const d = doors[i],
         el = signs[i];
       const pt = room === 1 && rooms[i] && r.project(d.x, 3.9, d.z);
-      el.hidden = !pt || pt.depth > 16 || pt.x < 0 || pt.x > canvas.clientWidth;
+      setHidden(el, !pt || pt.depth > 16);
       if (!el.hidden) {
         if (el.textContent !== rooms[i].name) el.textContent = rooms[i].name;
         el.style.transform =
@@ -888,11 +910,11 @@ export function createGame(events) {
       }
       title = currentStop?.name || "";
     }
-    banner.hidden = !title;
+    setHidden(banner, !title);
     if (banner.firstElementChild.textContent !== title) banner.firstElementChild.textContent = title;
     if (banner.lastElementChild.textContent !== info) banner.lastElementChild.textContent = info;
   }
-  let nextRadar = 0;
+  let nextRadar = 0, lastRadar;
   function loop(now) {
     if (!active) return;
     frame = requestAnimationFrame(loop);
@@ -917,13 +939,21 @@ export function createGame(events) {
     if ((run || !player.room) && r.visible(x, 1, z, 3)) world.treasure(x, feet(x, z, player.room), z, ambient);
     if (now > nextRadar) {
       nextRadar = now + 66;
-      drawRadar(radar, player, players, colors, angle, x, z, desks, run);
+      const view = [player.room, player.x, player.z, player.yaw, angle, x, z, !!run];
+      for (const p of players.values())
+        if (p !== player && p.room === player.room) view.push(p.id, p.x, p.z);
+      if (!lastRadar || lastRadar.length !== view.length || view.some((v, i) => v !== lastRadar[i])) {
+        drawRadar(radar, player, players, colors, angle, x, z, desks, run);
+        lastRadar = view;
+      }
       const direction = atan2(x - player.x, player.z - z) + angle;
       $("#needle").style.transform = "rotate(" + direction + "rad)";
       const meters = Math.ceil(hypot(x - player.x, z - player.z)) + " m";
       if ($("#meters").textContent !== meters) $("#meters").textContent = meters;
-      if (player.room) $("#score").textContent = run ? run.step + "/" + run.gates.length : "Çıkış";
-      else $("#score").textContent = (events.score() ? ((events.score() - 1) % 5) + 1 : 0) + " / 5";
+      const score = player.room
+        ? run ? run.step + "/" + run.gates.length : "Çıkış"
+        : (events.score() ? ((events.score() - 1) % 5) + 1 : 0) + " / 5";
+      if ($("#score").textContent !== score) $("#score").textContent = score;
     }
     r.paint(ambient);
   }
