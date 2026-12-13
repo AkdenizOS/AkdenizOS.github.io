@@ -1,0 +1,649 @@
+import { areas, boundary, buildings, places, roads } from "./campus-data.js";
+import { bounds, edge, inside, rayHit, triangles } from "./campus-geometry.js";
+import { gates } from "./gates.js";
+import { teknokent } from "./teknokent.js";
+import { olbia, olbiaModel, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
+import { buildingModel, plazaProps, plazaDetails } from "./campus-models.js";
+import { pose, TAU } from "./world.js";
+import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
+const { abs, hypot, cos, sin, atan2, PI } = Math;
+
+export const guides = [
+  {
+    x: 1.65,
+    z: 6.5,
+    name: "Ada",
+    yaw: -0.5,
+    lines: [
+      "M ile kampüs haritasını aç. Bir yere dokunup hemen gidebilirsin.",
+      "Merdivenlerden çık ve E ile fakülteye gir.",
+      "Sınıf numaranı arkadaşlarına söyle, birlikte çalışın."
+    ]
+  },
+  {
+    x: -4.5,
+    z: -3.3,
+    name: "Rüzgâr",
+    yaw: 0.8,
+    lines: ["Kantin solda. Masalarda dört kişilik yer var.", "Koşmak için Shift tuşunu basılı tut."]
+  },
+  {
+    x: 12.6,
+    z: 4.8,
+    name: "Duru",
+    yaw: -1,
+    lines: ["Gölete uğradın mı? Kıyısında balık tutabilirsin.", "Ortak tur her dakika başında başlar."]
+  }
+];
+const props = [...courtyardProps, ...guides.map((o) => [o.x, o.z, 0.34]), ...plazaProps];
+// The hand-modelled entrance has a wider café. Keep the surveyed rear and side wings.
+const engineering = buildings.find((b) => b.id === 975649274);
+const wings = [
+  [...engineering.p.slice(0, 48), -24.1, 9.9, -24.1, -31.8, 24.1, -31.8, 24.1, 9, ...engineering.p.slice(84)]
+];
+export const blocks = [
+  ...buildings.filter((b) => b !== engineering),
+  ...wings.map((p) => ({ p, h: 16, kind: "faculty" }))
+].map((b) => ({ ...b, ...bounds(b.p), h: b.h || (b.levels ? b.levels * 3.55 : undefined) }));
+const ponds = areas.filter((a) => a.type === "water");
+export const lake = ponds.find((a) => a.id === 425188376);
+const gate = [
+  [-1.95, 1.95, -0.5, 1.6],
+  [-6.22, -5.28, -0.5, 0.5],
+  [5.28, 6.22, -0.5, 0.5]
+].map(([a, b, c, d]) => {
+  const p = [
+    [a, c],
+    [a, d],
+    [b, d],
+    [b, c]
+  ].flatMap(([x, z]) => [168.9 + x * cos(-1.384) + z * sin(-1.384), 296.7 - x * sin(-1.384) + z * cos(-1.384)]);
+  return { p, ...bounds(p) };
+});
+const features = [
+  ...blocks,
+  ...gate,
+  ...gates.flatMap(g => g.supports.map(b => ({...b,...bounds(b.p)}))),
+  ...olbia.map((b) => ({ ...b, ...bounds(b.p) })),
+  ...ponds.map((o) => ({ ...o, ...bounds(o.p) }))
+];
+const cell = 64,
+  key = (i, j) => i * 2048 + j,
+  index = new Map();
+function cache(obj, grid = index) {
+  const { left, right, front, back } = bounds(obj.p);
+  for (let i = Math.floor((left - 14) / cell); i <= Math.floor((right + 14) / cell); i++)
+    for (let j = Math.floor((back - 14) / cell); j <= Math.floor((front + 14) / cell); j++) {
+      const k = key(i, j);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(obj);
+    }
+}
+features.forEach((o) => cache(o));
+const nearby = (x, z) => index.get(key(Math.floor(x / cell), Math.floor(z / cell))) || [];
+export function ground(x, z) {
+  return courtHeight(x, z) || marketHeight(x, z);
+}
+export function slide(x, z, dx, dz) {
+  const px = x,
+    pz = z;
+  x += dx;
+  z += dz;
+  if (abs(x) < 26 && abs(z) < 34) {
+    for (const [a, b, r] of props) {
+      const d = hypot(x - a, z - b);
+      if (d && d < r + 0.32) {
+        x = a + ((x - a) * (r + 0.32)) / d;
+        z = b + ((z - b) * (r + 0.32)) / d;
+      }
+    }
+    [x, z] = constrainCourt(px, pz, x, z);
+  }
+  for (const b of nearby(x, z)) {
+    if (x < b.left - 0.34 || x > b.right + 0.34 || z < b.back - 0.34 || z > b.front + 0.34) continue;
+    const e = edge(b.p, x, z);
+    if (inside(b.p, x, z) || !e.d) return [px, pz];
+    if (e.d < 0.32) {
+      x += e.dx * (0.32 / e.d - 1);
+      z += e.dz * (0.32 / e.d - 1);
+    }
+  }
+  if (!inside(boundary, x, z) || treeAt(x, z, 0.32) || (inMarket(x, z) && cafeBlocked(x, z, 0.32)))
+    return [px, pz];
+  return [x, z];
+}
+export function cameraGap(x, z, dx, dz) {
+  let gap = facadeDistance(x, z, dx, dz);
+  for (const b of nearby(x, z)) if (b.type !== "water") gap = Math.min(gap, rayHit(b.p, x, z, dx, dz));
+  return gap;
+}
+const footGate = gates.find(g => g.walkOnly);
+export function canDrive(x, z, yaw, vehicle) {
+  const reach = [0, 0.36, 0.69, 1.04][vehicle],
+    r = [0, 0.37, 0.45, 0.97][vehicle];
+  for (const offset of [-reach, 0, reach]) {
+    const u = x + offset * sin(yaw),
+      v = z + offset * cos(yaw);
+    if (
+      !clear(u, v, r) ||
+      hypot(u - footGate.x, v - footGate.z) < 2.3 + r ||
+      treeAt(u, v, r) ||
+      (abs(u) < 24.1 + r && v < -6 + r && v > -32 - r) ||
+      (u < -8 && u > -18 && v < r && v > -16) ||
+      (inMarket(u, v) && (marketHeight(u, v) > 1.05 || cafeBlocked(u, v, r)))
+    )
+      return false;
+    if (abs(u) < 26 && abs(v) < 27 && props.some(([a, b, d]) => hypot(u - a, v - b) < d + r)) return false;
+  }
+  return true;
+}
+export function byPond(x, z) {
+  return hypot(x + 537, z - 963) < 65 && edge(lake.p, x, z).d < 4;
+}
+
+function clear(x, z, r) {
+  return inside(boundary, x, z) && !nearby(x, z).some((b) => inside(b.p, x, z) || edge(b.p, x, z).d < r);
+}
+// Approach long façades from the outside, leaving space for the camera and pedestrians.
+function forecourt(b) {
+  const edges = [];
+  const p = b.p;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const dx = p[i] - p[j],
+      dz = p[i + 1] - p[j + 1];
+    const length = hypot(dx, dz);
+    if (length < 5) continue;
+    edges.push({
+      side: j,
+      x: (p[i] + p[j]) / 2,
+      z: (p[i + 1] + p[j + 1]) / 2,
+      nx: -dz / length,
+      nz: dx / length,
+      length
+    });
+  }
+  edges.sort((a, b) => b.length - a.length);
+  for (const gap of b.type === "mosque" ? [64, 46, 31, 19] : [19, 12, 7])
+    for (const { x, z, nx, nz, side } of edges) {
+      const sign = inside(p, x + nx, z + nz) ? -1 : 1;
+      const a = sign * nx,
+        c = sign * nz;
+      const u = x + a * gap,
+        v = z + c * gap;
+      if (clear(u, v, 4) && clear(u + 6 * a, v + 6 * c, 1.5) && cameraGap(u, v, -a, -c) >= gap - 0.1) {
+        b.entry = side;
+        return { x: u, z: v, angle: atan2(a, c), gap };
+      }
+    }
+}
+function arrival(x, z, offset = 3) {
+  const building = nearby(x, z).find((b) => b.type !== "water" && inside(b.p, x, z));
+  if (building) {
+    const spot = forecourt(building);
+    if (spot) return spot;
+  }
+  for (let d = offset; d < 160; d += 3) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i * TAU) / 24,
+        u = x + d * sin(a),
+        v = z + d * cos(a);
+      if (clear(u, v, 1.8) && clear(u + 4 * sin(a), v + 4 * cos(a), 1)) return { x: u, z: v, angle: a };
+    }
+  }
+}
+function shore() {
+  const x = -537,
+    z = 962;
+  const { dx, dz, d } = edge(lake.p, x, z);
+  return { x: x - dx * (1 + 2.1 / d), z: z - dz * (1 + 2.1 / d), angle: atan2(-dx, -dz) };
+}
+export function castDirection(x, z) {
+  const { dx, dz } = edge(lake.p, x, z);
+  return atan2(-dx, -dz);
+}
+const special = new Map([
+  ["Olbia Çarşı", marketEntry],
+  ["Yakut", { x: 160, z: 298.5, angle: -1.384 }],
+  ["Teknokent Ar-Ge 1", { x: 415, z: -420, angle: PI / 2 }],
+  ["UluğBey", { x: 405, z: -333.75, angle: PI / 2 }],
+  ["Teknokent Ar-Ge 4", { x: 345, z: -524, angle: -PI / 2 }],
+  ["Mustafa Sak Mühendislik Fakültesi", { x: 0, z: 12, angle: 0 }],
+  ["Üniversite Göleti", shore()]
+]);
+const priority = [
+  "Mühendislik Fakültesi",
+  "Olbia",
+  "Yakut",
+  "Teknokent Ar-Ge 1",
+  "UluğBey",
+  "Teknokent Ar-Ge 4",
+  "Kapısı",
+  "Merkez Kütüphane",
+  "Yemekhane",
+  "Göleti",
+  "Stadyumu",
+  "Rektörlük",
+  "Hastanesi",
+  "Camii",
+  "Botanik"
+];
+function rank(name) {
+  const n = priority.findIndex((s) => name.includes(s));
+  return n < 0 ? 99 : n;
+}
+const seen = new Set();
+const arge = blocks.find((b) => b.id === 1550598368);
+export const stops = [...places, ...gates, { name: "Teknokent Ar-Ge 4", x: arge.x, z: arge.z }]
+  .filter((p) => p.name && p.type !== "bus_stop")
+  .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name, "tr"))
+  .flatMap((p) => {
+    const name = p.name.replace(/^Akdeniz Üniversitesi /, "");
+    if (seen.has(name)) return [];
+    seen.add(name);
+    const spot = p.spot || special.get(name) || arrival(p.x, p.z, 10);
+    const label =
+      {
+        "Teknokent Ar-Ge 4": "Teknokent Ar-Ge 4 · Yaklaşık konum",
+        Yakut: "Yakut Çarşısı",
+        "Olbia Çarşı": "Olbia Çarşısı",
+        UluğBey: "Teknokent Ar-Ge 2 · Uluğbey",
+        Stadyumu: "Üniversite Stadyumu",
+        Camii: "Üniversite Camii",
+        Hastanesi: "Üniversite Hastanesi"
+      }[name] || name;
+    return spot ? [{ ...p, name: label, spot }] : [];
+  });
+export function nearestStop(x, z) {
+  let best,
+    d = Infinity;
+  for (const p of stops) {
+    const dist = Math.min(hypot(p.spot.x - x, p.spot.z - z), hypot(p.x - x, p.z - z));
+    if (dist < d) {
+      best = p;
+      d = dist;
+    }
+  }
+  return [best, d];
+}
+
+const surfaces = {
+  trees: [0x7faa58, 0.945],
+  grass: [0x99c566, 0.95],
+  parking: [0xaaa7a0, 0.967],
+  plaza: [0xe0ccb2, 0.971],
+  track: [0xbf6449, 0.975],
+  pitch: [0x439566, 0.98],
+  water: [0x439bae, 0.985]
+};
+export function footway(b) {
+  return ["footway", "pedestrian", "steps", "path"].includes(b.type);
+}
+function polygon(m, p, c, y) {
+  const ids = triangles(p),
+    pt = (i) => [p[i * 2], y, p[2 * i + 1]];
+  for (let i = 0; i < ids.length; i += 3) m.face(c, pt(ids[i]), pt(ids[i + 1]), pt(ids[i + 2]));
+}
+function strip(m, x, z, u, v, w, c, y) {
+  const l = hypot(x - u, z - v);
+  if (!l) return;
+  const a = ((v - z) * w) / (2 * l),
+    b = ((x - u) * w) / (2 * l);
+  m.face(c, [x + a, y, z + b], [u + a, y, v + b], [u - a, y, v - b], [x - a, y, z - b]);
+}
+function field(m, { p, sport }) {
+  if (p.length !== 8) return;
+  const pt = (u, v) => [
+    p[0] + (p[2] - p[0]) * u + (p[6] - p[0]) * v,
+    p[1] + (p[3] - p[1]) * u + (p[7] - p[1]) * v
+  ];
+  const line = (a, b) => strip(m, ...a, ...b, 0.155, 0xfaf2df, 0.992);
+  for (const v of [0.035, 0.965]) {
+    line(pt(0.035, v), pt(0.965, v));
+    line(pt(v, 0.035), pt(v, 0.965));
+  }
+  const long = hypot(p[2] - p[0], p[3] - p[1]) > hypot(p[6] - p[0], p[7] - p[1]);
+  const q = (a, b) => (long ? pt(a, b) : pt(b, a));
+  line(q(0.5, 0.035), q(0.5, 0.965));
+  if (sport === "soccer") {
+    for (let i = 0; i < 24; i++) {
+      const ring = (t) => q(0.5 + 0.087 * cos(t), 0.5 + 0.13 * sin(t));
+      line(ring((i * TAU) / 24), ring(((i + 1) * TAU) / 24));
+    }
+    for (const end of [0.035, 0.965]) {
+      const a = end < 0.5 ? 0.18 : 0.82;
+      line(q(a, 0.23), q(a, 0.77));
+      for (const v of [0.23, 0.77]) line(q(a, v), q(end, v));
+      const pole = (v) => {
+        const [x, z] = q(end, v);
+        m.box(0xffffff, x, 2.2, z, 0.13, 2.44, 0.13);
+        return [x, 3.42, z];
+      };
+      m.beam(0xffffff, pole(0.445), pole(0.555), 0.08);
+    }
+  }
+}
+function terrain(m) {
+  m.face(0x9dc76e, [-1800, 0.94, -1800], [-1800, 0.94, 1800], [1800, 0.94, 1800], [1800, 0.94, -1800]);
+  for (const a of areas)
+    if (a.type !== "water") {
+      polygon(m, a.p, ...surfaces[a.type]);
+      if (a.type === "pitch") field(m, a);
+    }
+  for (const road of roads) {
+    const { p, w } = road,
+      foot = footway(road);
+    for (let i = 2; i < p.length; i += 2) {
+      const x = p[i - 2],
+        z = p[i - 1],
+        u = p[i],
+        v = p[i + 1],
+        len = hypot(u - x, v - z);
+      // Fill the outer bend where the two road strips diverge.
+      if (i > 2 || (p[0] === p.at(-2) && p[1] === p.at(-1))) {
+        const dx = x - p.at(i === 2 ? -4 : i - 4),
+          dz = z - p.at(i === 2 ? -3 : i - 3),
+          prev = hypot(dx, dz);
+        if (prev && len) {
+          const side = dx * (v - z) - dz * (u - x) > 0 ? 1 : -1;
+          function joint(r, c, y) {
+            m.face(
+              c,
+              [x, y, z],
+              [x + (side * r * dz) / prev, y, z - (side * r * dx) / prev],
+              [x + (side * r * (v - z)) / len, y, z - (side * r * (u - x)) / len]
+            );
+          }
+          if (!foot) joint(w / 2 + 0.8, 0xdad4bc, 0.994);
+          joint(w / 2, foot ? 0xe2cfb3 : 0x737984, foot ? 0.998 : 1.005);
+        }
+      }
+      if (!foot) strip(m, x, z, u, v, w + 1.6, 0xdad4bc, 0.994);
+      strip(m, x, z, u, v, w, foot ? 0xe2cfb3 : 0x737984, foot ? 0.998 : 1.005);
+      if (!foot && w >= 6)
+        for (let d = 0; d + 2 < len; d += 6) {
+          const pt = (t) => [x + ((u - x) * t) / len, z + ((v - z) * t) / len];
+          strip(m, ...pt(d), ...pt(d + 2), 0.12, 0xf0eadd, 1.012);
+        }
+    }
+  }
+}
+function busStop(m, x, z) {
+  m.box(0x32677a, x, 3.55, z, 3.8, 0.2, 1.5);
+  m.box(0x76a7ae, x, 2.24, z - 0.56, 3.35, 2.35, 0.05);
+  for (const dx of [-1.7, 1.7]) m.box(0x304b58, x + dx, 2.22, z - 0.53, 0.12, 2.48, 0.12);
+  m.box(0xc78b50, x, 1.46, z - 0.21, 2.8, 0.11, 0.45);
+  m.box(0xffcd58, x, 3.55, z + 0.76, 2, 0.12, 0.03);
+}
+const flora = new Map();
+for (const b of [...roads, ...areas]) cache(b, flora);
+const groves = new Map();
+function treeAt(x, z, r) {
+  return trees(Math.floor(x / cell), Math.floor(z / cell)).some((t) => hypot(t.x - x, t.z - z) < r + 0.22);
+}
+function trees(i, j) {
+  const id = key(i, j);
+  if (groves.has(id)) return groves.get(id);
+  const items = [];
+  let seed = (i * 57331 + j * 149 + 673) >>> 0;
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const local = flora.get(key(i, j)) || [];
+  for (let a = 0; a < 36; a++) {
+    const x = (i + ((a % 6) + 0.12 + 0.75 * rand()) / 6) * cell,
+      z = (j + (Math.floor(a / 6) + 0.12 + 0.75 * rand()) / 6) * cell;
+    const h = 4.4 + rand() * 5,
+      style = rand(),
+      odds = rand();
+    if (
+      gates.some(g => abs(g.x-x)<20 && abs(g.z-z)<20) ||
+      inMarket(x, z) ||
+      (x > 388 && x < 422 && z > -448 && z < -297) ||
+      (x > 350 && x < 361 && z > -555 && z < -500) ||
+      (x > 155 && x < 340 && z > 242 && z < 323)
+    )
+      continue;
+    if ((abs(x) < 25 && z < 23 && z > -34) || !clear(x, z, 1.6)) continue;
+    if (
+      stops.some(({ spot }) => {
+        const dx = x - spot.x,
+          dz = z - spot.z;
+        if (abs(dx) > 75 || abs(dz) > 75) return false;
+        const a = sin(spot.angle),
+          b = cos(spot.angle),
+          along = -a * dx - b * dz;
+        return along >= -8 && along < (spot.gap || 6) && abs(dx * b - dz * a) < 4;
+      })
+    )
+      continue;
+    let density = 0.42;
+    for (const b of local) {
+      if (b.w) {
+        if (edge(b.p, x, z, true).d < b.w / 2 + 1.4) {
+          density = 0;
+          break;
+        }
+      } else if (inside(b.p, x, z)) {
+        if (b.type === "trees") density = 1;
+        else if (b.type === "grass") density = Math.max(0.63, density);
+        else {
+          density = 0;
+          break;
+        }
+      }
+    }
+    if (odds > density) continue;
+    items.push({ x, z, h, style });
+  }
+  groves.set(id, items);
+  return items;
+}
+function vegetation(m, i, j, close) {
+  for (const { x, z, h, style } of trees(i, j)) {
+    const pine = style < 0.32,
+      w = h * (pine ? 0.16 : 0.34),
+      y = 0.94;
+    m.lathe(
+      0x735039,
+      x,
+      y,
+      z,
+      [
+        [0.24, 0],
+        [0.13, h * 0.55]
+      ],
+      5
+    );
+    const c = style < 0.16 ? 0x396c51 : style < 0.5 ? 0x438652 : style < 0.78 ? 0x65a44f : 0x81ac48;
+    if (pine) {
+      m.lathe(
+        c,
+        x,
+        y,
+        z,
+        [
+          [0, h * 0.21],
+          [w, h * 0.31],
+          [0, h]
+        ],
+        7
+      );
+      if (close)
+        m.lathe(
+          0x55904e,
+          x,
+          y,
+          z,
+          [
+            [0, h * 0.44],
+            [w * 0.79, h * 0.52],
+            [0, h * 1.1]
+          ],
+          7
+        );
+    } else {
+      m.lathe(
+        c,
+        x,
+        y,
+        z,
+        [
+          [0, h * 0.35],
+          [w, h * 0.54],
+          [w * 0.78, h * 0.84],
+          [0, h]
+        ],
+        7
+      );
+      if (close)
+        for (const d of [-1, 1]) {
+          m.beam(0x674b36, [x, y + h * 0.3, z], [x + w * 0.68 * d, y + h * 0.58, z + w * 0.31], 0.12, 0.07, 5);
+          m.ball(
+            d > 0 ? c : 0x609842,
+            x + d * w * 0.71,
+            y + h * 0.62,
+            z + w * 0.38,
+            w * 0.71,
+            w * 0.7,
+            w * 0.66,
+            6
+          );
+        }
+    }
+  }
+}
+function approaches(m) {
+  for (const { spot } of stops) {
+    if (!spot.gap || spot === marketEntry || gates.some(g => g.spot === spot)) continue;
+    const { x, z, angle, gap } = spot;
+    const length = Math.min(22, gap);
+    const a = x - gap * sin(angle),
+      b = z - gap * cos(angle);
+    strip(m, a, b, a + length * sin(angle), b + length * cos(angle), 4.8, 0xe5d2ae, 0.989);
+    strip(m, a, b, a + 3 * sin(angle), b + 3 * cos(angle), 9, 0xe5d2ae, 0.989);
+  }
+}
+function fixtures(m) {
+  approaches(m);
+  for (const p of places) if (p.type === "bus_stop") busStop(m, p.x, p.z);
+  for (const { p, w } of roads)
+    if (w >= 6)
+      for (let i = 2; i < p.length; i += 2) {
+        const dx = p[i] - p[i - 2],
+          dz = p[i + 1] - p[i - 1],
+          l = hypot(dx, dz);
+        for (let d = 16; d < l; d += 34) {
+          const x = p[i - 2] + (d * dx + dz * (w / 2 + 0.56)) / l,
+            z = p[i - 1] + (d * dz - dx * (w / 2 + 0.56)) / l;
+          if ((abs(x) < 26 && abs(z) < 34) || gates.some(g => hypot(g.x - x, g.z - z) < 28)) continue;
+          m.lathe(
+            0x425767,
+            x,
+            1,
+            z,
+            [
+              [0.18, 0],
+              [0.08, 0.7],
+              [0.065, 5.8]
+            ],
+            5
+          );
+          m.lathe(
+            0xffebb5,
+            x,
+            6.8,
+            z,
+            [
+              [0.12, 0],
+              [0.37, 0.46]
+            ],
+            6
+          );
+          m.lathe(
+            0x385169,
+            x,
+            7.26,
+            z,
+            [
+              [0.46, 0],
+              [0.08, 0.12]
+            ],
+            6
+          );
+        }
+      }
+}
+function star(m) {
+  const pt = (i) => {
+    const a = (i * PI) / 5,
+      s = i % 2 ? 0.195 : 0.414;
+    return [s * sin(a), s * cos(a), 0];
+  };
+  for (let i = 0; i < 10; i++)
+    for (const side of [-1, 1]) m.face(i % 2 ? 0xffb526 : 0xffe55c, [0, 0, 0.14 * side], pt(i), pt(i + 1));
+}
+export function campus(r) {
+  const facultyDraw = faculty(r),
+    plaza = r.mesh(plazaDetails);
+  const land = r.mesh(terrain),
+    details = r.mesh(fixtures);
+  const water = r.mesh((m) => {
+    ponds.forEach((o) => polygon(m, o.p, ...surfaces.water));
+  });
+  const token = r.mesh(star);
+  const cache = new Map();
+  // Only retain recently visible tiles. Creation is spread across frames while travelling.
+  let frame = 0,
+    budget;
+  function draw(id, fn, kind, optional = false) {
+    let item = cache.get(id);
+    if (!item) {
+      if (optional && performance.now() > budget) return false;
+      item = { mesh: r.mesh(fn) };
+      cache.set(id, item);
+    }
+    item.frame = frame;
+    item.mesh(undefined, kind, kind === 4);
+    return true;
+  }
+  function outdoor({ x, z }) {
+    frame++;
+    budget = performance.now() + 3;
+    land(undefined, 0, false);
+    water(undefined, 1);
+    details();
+    facultyDraw(x, z);
+    for (const g of gates) if (r.visible(g.x, 5, g.z, 65)) draw(g, g.model, 4);
+    if (r.visible(-350, 4, 810, 159)) {
+      const close = hypot(x + 350, z - 810) < 183;
+      draw(close ? "bazaar" : "roofs", (m) => olbiaModel(m, close), close ? 4 : 0);
+    }
+    if (r.visible(0, 4, 10, 27)) plaza(undefined, 4);
+    for (const b of blocks) {
+      if (!r.visible(b.x, 9, b.z, b.r + 12)) continue;
+      const close = hypot(Math.max(0, b.left - x, x - b.right), Math.max(0, b.back - z, z - b.front)) < 67;
+      if (!close || !draw(b, (m) => teknokent(m, b, true) || buildingModel(m, b, true), 4, true))
+        draw(b.p, (m) => teknokent(m, b, false) || buildingModel(m, b, false), 0);
+    }
+    const u = Math.floor(x / cell),
+      v = Math.floor(z / cell);
+    for (let i = u - 4; i <= u + 4; i++)
+      for (let j = v - 4; j <= v + 4; j++) {
+        const a = (i + 0.5) * cell,
+          b = (j + 0.5) * cell;
+        if (!r.visible(a, 5, b, 46)) continue;
+        const close = hypot(a - x, b - z) < 101;
+        draw(2 * key(i, j) + Number(close), (m) => vegetation(m, i, j, close), close ? 4 : 0, true);
+      }
+    if (frame % 30 === 0)
+      for (const [id, item] of cache)
+        if (frame - item.frame > 90 || (cache.size > 165 && item.frame < frame - 2)) {
+          item.mesh.dispose();
+          cache.delete(id);
+        }
+  }
+  return {
+    outdoor,
+    treasure(x, y, z, t) {
+      token(pose(x, y + 0.95 + 0.12 * sin(t * 3), z, t * 1.8), 3);
+    }
+  };
+}
