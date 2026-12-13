@@ -770,6 +770,7 @@ function garden(m, r, i) {
       ],
       7
     );
+    const greens = [0x366335, 0x446f39, 0x57833d, 0x69963a, 0x90a844];
     for (let j = 0; j < 9; j++) {
       const a = 2.4 * j,
         d = 2 - j * 0.21,
@@ -777,7 +778,22 @@ function garden(m, r, i) {
         z = d * sin(a),
         y = 3.78 + j * 0.311;
       m.beam(0x705438, [0, y - 2, 0], [x, y, z], 0.128, 0.068, 5);
-      m.ball([0x466e3f, 0x477947, 0x56853e][j % 3], x, y, z, 1.78, 1.35, 1.64, 7);
+      m.ball(greens[j % 3], x, y, z, 1.58, 1.13, 1.5, 6);
+      // Stagger the leaf clusters over the crown, with lighter tips on top.
+      for (let k = 0; k < 10; k++) {
+        const b = k * 2.4 + a, lift = (k - 4) / 6;
+        const reach = 1.32 * Math.sqrt(1 - lift * lift);
+        const green = greens[Math.floor(k / 4) + (k + j) % 3];
+        const u = x + reach * cos(b), v = z + reach * sin(b);
+        m.at(pose(u, y + lift, v, b, lift, a), () => {
+          m.ball(green, 0, 0, 0, 0.72, 0.54, 0.71, 4);
+          for (let n = 0; n < 5; n++) {
+            const c = n * 2.4, dx = cos(c), dz = sin(c), h = n * 0.14 - 0.28;
+            m.face(greens[(k + n) % 5], [dx * 0.5, h, dz * 0.5],
+              [dx * 0.76, h + 0.03, dz * 0.76], [dx * 0.62 - 0.15 * dz, h + 0.14, dz * 0.62 + 0.15 * dx]);
+          }
+        });
+      }
     }
   }
 }

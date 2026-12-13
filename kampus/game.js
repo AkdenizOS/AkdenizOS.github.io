@@ -1,6 +1,7 @@
 import { renderer, clamp, TAU } from "./world.js";
+import { setupMapOverlay } from "./campus-map.js";
 import { cafeSeats, inMarket } from "./olbia.js";
-import { driveStep, vehicles } from "./vehicles.js";
+import { driveStep, rigs, vehicles } from "./vehicles.js";
 import {
   canDrive,
   campus,
@@ -15,7 +16,8 @@ import {
 import { students } from "./students.js";
 import { interior } from "./interior.js";
 import { aisleTilt, seats, standingPoint } from "./faculty.js";
-import { spawn } from "./fleet.js";
+import { boardingDistance, passengerSeats, spawn } from "./fleet.js";
+import { gameAudio, stopGameAudio, unlock } from "./audio.js";
 import { classroom, doors, number, chairs, indoors, stages } from "./classrooms.js";
 import { courseKey } from "./timer.js";
 
@@ -124,6 +126,7 @@ export function createGame(events) {
     rooms = [],
     currentStop,
     nextStopCheck = 0;
+  const updateMapOverlay = setupMapOverlay(players, events.nameOf);
   const banner = $("#region");
   const graphics = $("#graphics");
   const graphicsKey = "akdenizos-odak-graphics";
@@ -206,6 +209,10 @@ export function createGame(events) {
     $("#stick i").style.transform = "";
   }
   function moveTo(room, x, z, direction = 0) {
+    if (player.passenger) {
+      events.hint("Önce araçtan in.");
+      return false;
+    }
     resetInput();
     near = seatView = null;
     if (room) {
@@ -244,6 +251,7 @@ export function createGame(events) {
     events.roomChanged();
     events.hint("");
     canvas.focus({ preventScroll: true });
+    return true;
   }
   function enter(room) {
     refresh();
@@ -264,7 +272,7 @@ export function createGame(events) {
   }
   function travel(stop) {
     const { x, z, angle } = stop.spot;
-    moveTo(0, x, z, angle);
+    if (!moveTo(0, x, z, angle)) return;
     if (stop.spot.gap || stop.name.startsWith("Teknokent") || stop.name.startsWith("Yakut")) {
       pitch = tiltNow = stop.spot.gap > 22 ? -0.135 : -0.055;
       zoom = arm = 6.8;
@@ -273,6 +281,7 @@ export function createGame(events) {
   }
   $("#leaveRoom").onclick = () => enter(player.room === 1 ? 0 : 1);
   function stop() {
+    stopGameAudio();
     banner.hidden = true;
     if (player.rod) {
       player.rod = 0;
@@ -294,6 +303,7 @@ export function createGame(events) {
       models = students(r);
       rides = vehicles(r);
       interiorDraw = interior(r);
+      setTimeout(() => { $("#controls").hidden = true; }, 8000);
     }
     refresh();
     active = true;
@@ -312,12 +322,39 @@ export function createGame(events) {
       events.hint("");
     }
   });
+  function dismount(b) {
+    const side = player.passenger === 2 ? 1 : -1;
+    const back = player.passenger > 1 ? -0.65 : 0.2;
+    const width = player.vehicle === 2 ? 0.96 : 1.53;
+    // Try both doors and the rear before falling back to the car's walkable centre.
+    const { x, z, yaw } = b.room ? player : b;
+    for (const [u, v] of [[side * width, back], [-side * width, back], [0, -2.55]]) {
+      const dx = u * cos(yaw) + v * sin(yaw), dz = v * cos(yaw) - u * sin(yaw);
+      const [a, c] = slide(x, z, dx, dz);
+      if (hypot(a - x - dx, c - z - dz) < 0.15) return { x:a, z:c, yaw };
+    }
+    return { x, z, yaw };
+  }
   function roster(boats, self, reset = false) {
     me = self;
     for (const id of players.keys()) if (!boats.some((b) => b.id === id)) players.delete(id);
     for (const b of boats) {
       if (b.id === me) {
-        if (reset || !players.has(me) || player.id !== me) {
+        if (b.passenger !== player.passenger || b.driver !== player.driver) {
+          resetInput();
+          if (b.passenger) {
+            player = character(me, b);
+            angle = player.yaw - PI;
+            pitch = tiltNow = 0.29;
+          } else {
+            const exit = dismount(reset ? player : b);
+            player = character(me, { ...spawn, ...exit });
+            pitch = tiltNow = 0.21;
+          }
+          camY = player.y;
+          lastPacket = null;
+          events.hint(b.passenger ? "Yolcusun · İnmek için E" : "Araçtan indin.", 1800);
+        } else if (reset || !players.has(me) || player.id !== me) {
           // A connection may finish while the player is already exploring.
           const exploring = player.room || hypot(player.x - spawn.x, player.z - spawn.z) > 0.4;
           player = character(
@@ -330,7 +367,14 @@ export function createGame(events) {
         }
         players.set(me, player);
       } else if (!players.has(b.id) || players.get(b.id) === player) players.set(b.id, character(b.id, b));
-      players.get(b.id).target = b;
+      const actor = players.get(b.id);
+      actor.target = b;
+      actor.passenger = b.passenger;
+      actor.driver = b.driver;
+      actor.riders = 0;
+    }
+    for (const b of boats) {
+      if (b.passenger) players.get(b.driver).riders++;
     }
   }
   function wave(id) {
@@ -352,13 +396,13 @@ export function createGame(events) {
       player.caught = elapsed;
       fishCount++;
       const kind = ["Çipura", "Levrek", "Barbun", "Kefal", "Altın orfoz"][Math.floor(Math.random() ** 1.4 * 5)];
-      events.tone(490, 1190, 0.35);
+      events.tone("fish", 490, 1190, 0.35);
       events.hint(kind + " yakaladın! · Toplam " + fishCount + " balık");
     } else {
       biteAt = elapsed + 1.6 + Math.random() * 2.8;
       player.yaw = castDirection(player.x, player.z);
       player.rod = 1;
-      events.tone(500, 105, 0.25);
+      events.tone("fish", 500, 105, 0.25);
       events.hint("Şamandıra batınca çek. Hareket edersen olta toplanır.");
     }
   }
@@ -374,7 +418,7 @@ export function createGame(events) {
         events.hint("Balık kaçtı. Tekrar deneyebilirsin.");
       } else if (player.rod === 1 && elapsed >= biteAt) {
         player.rod = 2;
-        events.tone(880, 1400, 0.14);
+        events.tone("fish", 880, 1400, 0.14);
       }
     }
   }
@@ -419,8 +463,21 @@ export function createGame(events) {
     [player.x, player.z] = player.room ? [player.x, player.seat.table.z + 1.6] : standingPoint(player.seat);
     player.seat = null;
   }
+  function nearbyDriver() {
+    let best, distance = boardingDistance;
+    for (const p of players.values()) {
+      if (p === player || p.passenger || p.room || p.riders >= passengerSeats[p.vehicle] || Math.abs(p.speed) > 2) continue;
+      const d = hypot(player.x - p.x, player.z - p.z);
+      if (d < distance) {
+        best = p;
+        distance = d;
+      }
+    }
+    return best;
+  }
   function action() {
     const { room, x, z, rod } = player;
+    if (player.passenger) return ["Araçtan in", events.unboard];
     if (player.vehicle) return ["Araçtan in", () => ride(0)];
     if (player.seat) return ["Ayağa kalk", stand];
     if (!room && Math.abs(x) < 3.7 && z < -18.6 && z > -23) return ["Fakülteye gir", () => enter(1)];
@@ -434,6 +491,11 @@ export function createGame(events) {
         ];
     }
     if (room > 1 && z > 6.2 && Math.abs(x) < 2) return ["Koridora çık", () => enter(1)];
+    const driver = !room && !player.jump && !rod && nearbyDriver();
+    if (driver) {
+      const label = driver.vehicle === 2 ? "Motora bin" : "Arabaya bin";
+      return [label + " · " + events.nameOf(driver.id), () => events.board(driver.id)];
+    }
     const seat = nearestSeat();
     if (seat)
       return [
@@ -495,7 +557,7 @@ export function createGame(events) {
       }
       return;
     }
-    if (e.code === "KeyV" && !e.repeat && !player.room) {
+    if (e.code === "KeyV" && !e.repeat && !player.room && !player.passenger) {
       toggleGarage(garage.hidden);
       e.preventDefault();
       return;
@@ -523,6 +585,9 @@ export function createGame(events) {
     }
     if (e.repeat) return;
     switch (e.code) {
+      case "KeyH":
+        honk();
+        break;
       case "Enter":
         events.chat();
         break;
@@ -559,12 +624,30 @@ export function createGame(events) {
   }
   window.addEventListener("keydown", gameKey);
   window.addEventListener("keyup", (e) => keys.delete(e.code === "Space" ? "brake" : mappings[e.code]));
-  window.addEventListener("blur", resetInput);
+  window.addEventListener("blur", () => {
+    resetInput();
+    stopGameAudio();
+  });
+  window.addEventListener("pagehide", stopGameAudio);
+  function enableAudio() {
+    if (active) unlock();
+  }
+  window.addEventListener("keydown", enableAudio, { capture:true });
+  $("#cove").addEventListener("pointerdown", enableAudio, { capture:true });
   document.addEventListener("visibilitychange", () => {
     resetInput();
+    if (document.hidden) stopGameAudio();
     previous = 0;
   });
   $("#writeBay input").addEventListener("focus", resetInput);
+  const hornButton = $("#horn");
+  let lastHorn = -Infinity;
+  function honk() {
+    if (!player.vehicle || player.passenger || performance.now() - lastHorn < 700) return;
+    lastHorn = performance.now();
+    events.honk(player.vehicle);
+  }
+  hornButton.onclick = () => { canvas.focus(); honk(); };
   const jumpButton = $("#jump");
   jumpButton.onclick = jump;
   jumpButton.onpointerdown = (e) => {
@@ -633,6 +716,10 @@ export function createGame(events) {
   rideButton.onclick = () => toggleGarage(garage.hidden);
   for (const button of garage.children) button.onclick = () => ride(+button.dataset.ride);
   function ride(vehicle) {
+    if (player.passenger) {
+      if (!vehicle) events.unboard();
+      return;
+    }
     resetInput();
     canvas.focus({ preventScroll: true });
     if (player.room) return;
@@ -688,7 +775,7 @@ export function createGame(events) {
         if (jumpBuffer > 0 && !p.jump) {
           p.vy = 6.2;
           jumpBuffer = 0;
-          events.tone(195, 333, 0.16);
+          events.tone("jump", 195, 333, 0.16);
         }
         jumpBuffer = Math.max(0, jumpBuffer - step);
         walkStep(p, step, dx, dz, angle, fast);
@@ -788,6 +875,55 @@ export function createGame(events) {
       el.style.zIndex = String(30 - Math.round(pt.depth));
     }
   }
+  function updatePeers(dt) {
+    for (const p of players.values()) {
+      if (p === player || p.passenger) continue;
+      const b = p.target;
+      if (p.room !== b.room || hypot(p.x - b.x, p.z - b.z) > 10)
+        Object.assign(p, b, { y: feet(b.x, b.z, b.room) });
+      p.vehicle = b.vehicle;
+      p.braking = b.braking;
+      p.seat = p.vehicle ? null : seatAt(b);
+      // For simultaneous arrivals both browsers give the same player priority.
+      if (p.seat && p.seat === player.seat && p.id < player.id) stand();
+      const f = 1 - Math.exp(-dt * 17);
+      const x = toward(p.x, b.x, f),
+        z = toward(p.z, b.z, f);
+      const delta = hypot(x - p.x, z - p.z);
+      if (p.vehicle) {
+        const ds = (x - p.x) * sin(b.yaw) + (z - p.z) * cos(b.yaw);
+        p.travel += ds;
+        // Network updates arrive in bursts. Keep the passenger's motor pitch steady.
+        const rig = rigs[p.vehicle];
+        p.speed = clamp(toward(p.speed, ds / dt, 1 - Math.exp(-dt * 8)), -rig.reverse, rig.limit);
+        p.steer = clamp(sin(b.yaw - p.yaw) * 4, -1, 1);
+      }
+      p.x = x;
+      p.z = z;
+      p.y = toward(p.y, feet(x, z, p.room), f);
+      p.yaw = turn(p.yaw, b.yaw, f);
+      p.jump = toward(p.jump, b.jump, f);
+      if (b.rod === 3 && p.rod !== 3) p.caught = elapsed;
+      p.rod = b.rod;
+      if (!p.vehicle) gait(p, delta, dt);
+    }
+    // Each passenger uses the driver's interpolated pose, regardless of roster order.
+    for (const p of players.values()) {
+      if (!p.passenger) continue;
+      const d = players.get(p.driver);
+      p.x = d.x;
+      p.y = d.y;
+      p.z = d.z;
+      p.yaw = d.yaw;
+      p.vehicle = d.vehicle;
+      p.speed = d.speed;
+      p.steer = d.steer;
+      p.dive = d.dive;
+      p.braking = d.braking;
+      p.jump = p.rod = p.room = 0;
+      if (p === player && !look) angle = turn(angle, d.yaw - PI, 1 - Math.exp(-dt * 8));
+    }
+  }
   function drawActors(dt) {
     let distance = 3.5;
     near = null;
@@ -802,37 +938,10 @@ export function createGame(events) {
     for (const p of [...players.values(), ...guides]) {
       const b = p.target;
       if (p !== player) {
-        if (b && (p.room !== b.room || hypot(p.x - b.x, p.z - b.z) > 10))
-          Object.assign(p, b, { y: feet(b.x, b.z, b.room) });
         if (p.room !== player.room) {
           const tag = events.tag(p.id);
           if (tag) setHidden(tag, true);
           continue;
-        }
-        if (b) {
-          p.vehicle = b.vehicle;
-          p.braking = b.braking;
-          p.seat = p.vehicle ? null : seatAt(b);
-          // For simultaneous arrivals both browsers give the same player priority.
-          if (p.seat && p.seat === player.seat && p.id < player.id) stand();
-          const f = 1 - Math.exp(-dt * 17);
-          const x = toward(p.x, b.x, f),
-            z = toward(p.z, b.z, f);
-          const delta = hypot(x - p.x, z - p.z);
-          if (p.vehicle) {
-            const ds = (x - p.x) * sin(b.yaw) + (z - p.z) * cos(b.yaw);
-            p.travel += ds;
-            p.speed = ds / dt;
-            p.steer = clamp(sin(b.yaw - p.yaw) * 4, -1, 1);
-          }
-          p.x = x;
-          p.z = z;
-          p.y = toward(p.y, feet(x, z, p.room), f);
-          p.yaw = turn(p.yaw, b.yaw, f);
-          p.jump = toward(p.jump, b.jump, f);
-          if (b.rod === 3 && p.rod !== 3) p.caught = elapsed;
-          p.rod = b.rod;
-          if (!p.vehicle) gait(p, delta, dt);
         }
         const d = hypot(player.x - p.x, player.z - p.z);
         if (p.lines)
@@ -849,9 +958,11 @@ export function createGame(events) {
       }
       p.study = !!p.room && b?.mode === "focus" && b.until > now && p.run < 0.2;
       p.wave = p.waveUntil > elapsed;
-      if (p.vehicle) rides(p, p === player ? canDrive : null);
+      if (p.vehicle && !p.passenger) rides(p, p === player ? canDrive : null);
       const face = models(p, elapsed);
-      pin(p, events.tag(p.id), face);
+      const tag = events.tag(p.id);
+      if (tag && p !== player && (p.passenger || player.driver === p.id)) setHidden(tag, true);
+      else pin(p, tag, face);
     }
     const prompt = $("#prompt");
     const [label] = action();
@@ -870,7 +981,10 @@ export function createGame(events) {
     const course = rooms[room - 2];
     const back = $("#leaveRoom");
     setHidden(back, !room);
-    setHidden($("#transport"), !!room);
+    setHidden($("#transport"), !!room || !!player.passenger);
+    setHidden(hornButton, !player.vehicle || !!player.passenger);
+    setHidden(jumpButton, !!player.passenger);
+    setHidden($("#stick"), !!player.passenger);
     $("#cove").classList.toggle("driving", !!player.vehicle);
     const symbol = player.vehicle ? "■" : "↑";
     if (jumpButton.textContent !== symbol) {
@@ -932,14 +1046,19 @@ export function createGame(events) {
     previous = now;
     elapsed += dt;
     const travel = player.travel;
-    advance(dt);
-    updateRod();
-    transmit(now);
+    if (!player.passenger) {
+      advance(dt);
+      updateRod();
+      transmit(now);
+    }
+    updatePeers(dt);
+    if (!document.hidden && document.hasFocus()) gameAudio(player, dt);
     camera(dt);
     const ambient = reduced.matches ? 0 : elapsed;
     if (player.room) interiorDraw(player.room, rooms[player.room - 2]?.level);
     else world.outdoor(player);
     drawActors(dt);
+    updateMapOverlay(player);
     locationInfo(player.vehicle && player.speed ? Math.abs(player.travel - travel) * 1000 / ms : 0);
     r.paint(ambient);
   }

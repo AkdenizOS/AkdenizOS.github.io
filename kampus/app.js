@@ -28,7 +28,7 @@ const cove = setupCove({
   getCount: () => summary(state.log, new Date()).entries.length,
   canStart: () => !room && !(state.round.mode === "focus" && inProgress()),
   unlock, notice: toast,
-  tone: (a,b,length) => gameTone(a,b,length,state.bell ? state.volume : 0),
+  tone: gameTone,
   launch(round) {
     state.round = round;
     save();

@@ -1,3 +1,4 @@
+import { horn, setEffectEnabled, setGameVolume } from "./audio.js";
 import { createGame } from "./game.js";
 import { colors } from "./students.js";
 import { campusMap } from "./campus-map.js";
@@ -14,9 +15,9 @@ const signals = ["👋", "👏", "☕", "🧡"];
 async function channelCode() {
   if (location.hostname === "akdenizos.org") return "antalya";
   // The preview server shares a single ephemeral key across all local browsers.
-  const response = await fetch("/odak-lobi.txt", { cache: "no-store" });
+  const response = await fetch("/kampus-lobi.txt", { cache: "no-store" });
   const code = (await response.text()).trim();
-  if (!/^[a-f0-9]{32}$/.test(code)) throw new Error("Önizleme için Odak.command dosyasını aç.");
+  if (!/^[a-f0-9]{32}$/.test(code)) throw new Error("Önizleme için Kampus.command dosyasını aç.");
   return code;
 }
 
@@ -43,6 +44,29 @@ export function setupCove(app) {
   const companions = new Map();
   const rows = new Map();
 
+  const volume = $("#gameVolume");
+  const volumeKey = "akdenizos-campus-volume";
+  try { volume.value = localStorage.getItem(volumeKey) ?? volume.value; } catch { /* Session only. */ }
+  setGameVolume(volume.valueAsNumber);
+  volume.oninput = () => {
+    setGameVolume(volume.valueAsNumber);
+    try { localStorage.setItem(volumeKey, volume.value); } catch { /* Session only. */ }
+  };
+
+  const effectsKey = "akdenizos-campus-muted";
+  const effects = [...document.querySelectorAll("#effects input")];
+  let disabled = [];
+  try { disabled = (localStorage.getItem(effectsKey) || "").split(","); } catch { /* Session only. */ }
+  for (const input of effects) {
+    input.checked = !disabled.includes(input.value);
+    setEffectEnabled(input.value, input.checked);
+    input.onchange = () => {
+      setEffectEnabled(input.value, input.checked);
+      const off = effects.filter(item => !item.checked).map(item => item.value);
+      try { localStorage.setItem(effectsKey, off.join(",")); } catch { /* Session only. */ }
+    };
+  }
+
   const game = createGame({
     courses: app.courses, choose: app.selectCourse, openRooms: () => openAtlas(true),
     tag: id => sprites.get(id), nameOf,
@@ -58,6 +82,16 @@ export function setupCove(app) {
     escape() {
       if (!$("#dock").hidden || !$("#person").hidden || !$("#signals").hidden) clear();
       else if (game.position().room) timer();
+    },
+    board(driver) {
+      if (live) fleet.send({ type:"board", driver });
+    },
+    unboard() {
+      if (live) fleet.send({ type:"unboard" });
+    },
+    honk(vehicle) {
+      horn(vehicle);
+      if (live) fleet.send({ type:"horn" });
     },
     move(coords) {
       if (live) fleet.send({type:"move", ...coords});
@@ -288,7 +322,7 @@ export function setupCove(app) {
     const inside = !!game.position().room;
     if (live) {
       const working = inside ? boats.filter(b => b.mode === "focus" && b.until > now).length : 0;
-      const count = boats.length + " kişi" + (inside ? " · " + working + " odakta" : "");
+      const count = boats.length + " kişi" + (inside ? " · " + working + " odakta" : " çevrimiçi");
       $("#todayCrew").textContent = inside ? "Bugün " + boats.reduce((sum, b) => sum + b.rounds, 0) + " tur" : "Kampüstekiler";
       if ($("#headcount").textContent !== count) $("#headcount").textContent = count;
     }
@@ -327,7 +361,7 @@ export function setupCove(app) {
         $("#match").textContent = active ? "Katıl · " + clockText(b.until - now) : "El salla 👋";
         $("#match").disabled = active && !canStart;
         $("#personName").textContent = nameOf(b.id) + " · " + locationName;
-        $("#joinRoom").hidden = !b.room || b.room === game.position().room;
+        $("#joinRoom").hidden = !!game.position().passenger || !b.room || b.room === game.position().room;
         $("#joinRoom").textContent = locationName + " · Yanına git";
       }
     }
@@ -381,7 +415,7 @@ export function setupCove(app) {
     $("#dockRetry").hidden = !wait;
     $("#exitBay").hidden = !live;
     $("#writeBay input").disabled = wait;
-    $("#writeBay button").disabled = wait;
+    $("#writeBay button:not(#reactions)").disabled = wait;
     $("#reactions").disabled = wait;
     if (wait) reactions(false);
     $("#crew").inert = wait;
@@ -452,7 +486,7 @@ export function setupCove(app) {
     try {
       code = await channelCode();
     } catch {
-      return unavailable("Ortak lobiye erişilemedi. Yerel önizleme için Odak.command dosyasını aç.");
+      return unavailable("Ortak lobiye erişilemedi. Yerel önizleme için Kampus.command dosyasını aç.");
     } finally {
       loading = false;
     }
@@ -460,7 +494,21 @@ export function setupCove(app) {
     fleet = openFleet(code, {
       move(id, coords) {
         const b = boats.find(item => item.id === id);
-        if (b) Object.assign(b, coords);
+        if (b && !b.passenger) {
+          Object.assign(b, coords);
+          for (const rider of boats) if (rider.driver === id) Object.assign(rider, coords);
+        }
+      },
+      denied() {
+        hint("Yaklaş ve boş koltuğu olan aracın durmasını bekle.");
+      },
+      horn(id) {
+        if (id === me || muted.has(id) || harbor.hidden || document.hidden) return;
+        const driver = boats.find(b => b.id === id);
+        const p = game.position();
+        if (!driver?.vehicle || driver.passenger || p.room) return;
+        const distance = Math.hypot(p.x - driver.x, p.z - driver.z);
+        if (distance < 48) horn(driver.vehicle, (1 - distance / 48) ** 2);
       },
       hello() {
         const info = activity();
@@ -469,7 +517,10 @@ export function setupCove(app) {
       },
       view, message,
       waiting() {
+        const self = mine();
         live = false;
+        boats = [self.passenger ? { id:me, ...spawn, x:self.x, z:self.z, yaw:self.yaw, ...activity() } : self];
+        draw();
         harbor.classList.remove("connected");
         clearTimeout(pending);
         reconnecting(true);
@@ -590,6 +641,14 @@ export function setupCove(app) {
     reactions(false);
     if (selected !== undefined) select(undefined);
   }
+  const keys = [...$("#controls").children].map(item => item.cloneNode(true));
+  $("#shortcuts div").prepend(...keys);
+  $("#dockSettings").onclick = $("#campusSettings").onclick = () => {
+    clear();
+    game.resetInput();
+    water.focus();
+    $("#campusOptions").showModal();
+  };
   $("#crewToggle").onclick = () => {
     const open = $("#dock").hidden;
     clear();

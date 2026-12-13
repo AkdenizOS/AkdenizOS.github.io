@@ -434,38 +434,37 @@ function rider(r) {
     upper(hip);
     lower(multiply(hip, pose(0, -len, 0, 0, 2 * angle)));
   }
-  return function drive(p, outfit) {
+  return function drive(p, outfit, t) {
     const { torso, head, upperArm, forearm, thigh, shin, shoe } = outfit;
-    const i = p.vehicle,
-      {
-        hip: [x, y, z],
-        lean,
-        grip
-      } = rigs[i];
+    const i = p.vehicle, rig = rigs[i];
+    const passenger = rig.passengers?.[p.passenger - 1];
+    const [x, y, z] = passenger || rig.hip;
+    const lean = passenger && i === 2 ? 0.14 : rig.lean;
     const base = chassis(p);
     const chest = multiply(base, pose(x, y, z, 0, lean));
     torso(chest);
     const face = multiply(chest, pose(0, 0.552, 0.021, (p.steer || 0) * 0.206, -lean));
     head(face);
     if (i !== 3) helmet(face);
-    const bar = controls(p);
+    const bar = !passenger && controls(p);
     for (const d of [-1, 1]) {
-      const hand = multiply(bar, pose(d * grip)).slice(12, 15);
-      chain(
-        base,
-        [x + d * 0.202, y + 0.466 * cos(lean), z + 0.466 * sin(lean)],
-        hand,
-        0.296,
-        true,
-        upperArm,
-        forearm
-      );
+      if (p.wave && d === (x < 0 ? -1 : 1)) {
+        const shoulder = multiply(chest, pose(d * 0.202, 0.466, 0, 0, -0.22, d * (2.04 + 0.22 * sin(11 * t))));
+        upperArm(shoulder);
+        forearm(multiply(shoulder, pose(0, -0.293, 0, 0, -0.14, d * (0.78 + 0.28 * sin(11 * t)))));
+      } else {
+        const hand = bar
+          ? multiply(bar, pose(d * rig.grip)).slice(12, 15)
+          : i === 2 ? [d * 0.19, 1.058, -0.102] : [x + d * 0.124, y + 0.214, z + 0.293];
+        chain(base, [x + d * 0.202, y + 0.466 * cos(lean), z + 0.466 * sin(lean)],
+          hand, 0.296, true, upperArm, forearm);
+      }
       const ankle =
         i === 1
           ? [d * 0.069, 0.264, z + d * 0.144]
           : i === 2
-            ? [d * 0.264, 0.416, -0.14]
-            : [x + d * 0.109, 0.516, 0.539];
+            ? passenger ? [d * 0.289, 0.509, z] : [d * 0.264, 0.416, -0.14]
+            : [x + d * 0.109, 0.516, z + 0.679];
       chain(base, [x + d * 0.094, y, z], ankle, 0.418, false, thigh, shin);
       shoe(multiply(base, pose(...ankle, i === 1 ? d * 0.16 : 0, i === 3 ? -0.29 : 0)));
     }
@@ -492,7 +491,7 @@ export function students(r) {
     if (!outfits.has(id)) outfits.set(id, outfit(r, id));
     if (p.vehicle) {
       drive ??= rider(r);
-      return drive(p, outfits.get(id));
+      return drive(p, outfits.get(id), t);
     }
     const { torso, head, upperArm, forearm, thigh, shin, shoe } = outfits.get(id);
     const lift = clamp(jump * 3, 0, 1);
