@@ -3,7 +3,7 @@ import { MINUTE } from "./timer.js";
 export const names = ["Mercan", "Meltem", "Limon", "Poyraz", "Defne", "Lodos", "Deniz", "İnci"];
 export const hues = [0, 176, 37, 228, 101, 278, 203, 321];
 export const stars = [[-.78, 7.8], [1, -4], [-16, 10], [0, -18], [0, 16], [11, 11], [6, 8], [5, -6], [3, -10], [1, 4]];
-export const spawn = { x: 0, z: 12, yaw: 3.14, jump: 0, rod: 0, room: 0, vehicle: 0 };
+export const spawn = { x: 0, z: 12, yaw: 3.14, jump: 0, rod: 0, room: 0, vehicle: 0, braking: false };
 export const inReach = (player, score) => {
   const [x,z] = stars[score % stars.length];
   return !player.room && Math.hypot(player.x-x, player.z-z) <= 1.15;
@@ -18,12 +18,13 @@ export function voyage(start, now) {
   return { mode: "focus", span, left: span, until: start + span, missed: 0 };
 }
 
-function position({ x, z, yaw, jump, rod, room=0, vehicle=0 }) {
+function position({ x, z, yaw, jump, rod, room=0, vehicle=0, braking=false }) {
   if (![x,z,yaw,jump].every(Number.isFinite) || !Number.isInteger(room) || room<0 || room>100000 ||
       ![0,1,2,3].includes(vehicle) || (vehicle && (room || jump || rod)) ||
+      typeof braking !== "boolean" || (braking && !vehicle) ||
       (room ? rod!==0 || Math.abs(x)>8 || z < (room===1?-29:-8) || z>8 : Math.abs(x)>1500 || Math.abs(z)>1600) ||
       Math.abs(yaw)>6.29 || jump<0 || jump>2 || ![0,1,2,3].includes(rod)) return;
-  return { x, z, yaw, jump, rod, room, vehicle };
+  return { x, z, yaw, jump, rod, room, vehicle, braking };
 }
 
 function activity(data) {

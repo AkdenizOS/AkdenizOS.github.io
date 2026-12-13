@@ -454,10 +454,12 @@ export function students(r) {
       return drive(p, outfits.get(id));
     }
     const { torso, head, upperArm, forearm, thigh, shin, shoe } = outfits.get(id);
-    const run = seat ? 0 : p.run,
-      lift = clamp(jump * 3, 0, 1);
+    const lift = clamp(jump * 3, 0, 1);
+    const run = seat ? 0 : p.run * (1 - lift),
+      sprint = run * p.sprint,
+      landing = seat ? 0 : p.landing;
     const stride = sin(step) * run;
-    const hipHeight = seat ? 0.65 : 0.934 - 0.033 * run - 0.043 * stride * stride;
+    const hipHeight = seat ? 0.65 : 0.934 - 0.023 * run - 0.092 * stride * stride - 0.105 * landing;
     const scale = heights[id] / 1.778;
     const hip = pose(x, y + jump + hipHeight * scale, z, yaw, 0, 0, scale);
     const chest = multiply(
@@ -466,9 +468,9 @@ export function students(r) {
         0,
         0.004 * sin(t * 2.51 + id),
         seat ? 0.074 : 0,
-        0.11 * stride,
-        run * 0.135 + (study ? 0.08 : 0),
-        0.032 * cos(step) * run
+        (0.105 + 0.055 * sprint) * stride,
+        run * 0.09 + sprint * 0.14 + 0.16 * landing + (study ? 0.08 : 0),
+        0.04 * cos(step) * run
       )
     );
     torso(chest);
@@ -480,7 +482,7 @@ export function students(r) {
           0.552,
           0.021,
           study ? 0 : 0.135 * sin(t * 1.12 + id) * (1 - run),
-          study ? 0.42 : -run * 0.095,
+          study ? 0.42 : -run * 0.075 - sprint * 0.095,
           0.022 * cos(t * 1.67 + id)
         )
       )
@@ -498,7 +500,7 @@ export function students(r) {
             ? -0.42
             : seat
               ? -0.21
-              : 0.56 * stride * d + 0.19 * run;
+              : (0.48 + 0.32 * sprint) * stride * d + 0.2 * run + lift * (0.26 + d * 0.44);
       const shoulder = multiply(
         chest,
         pose(d * 0.202, 0.466, 0, 0, swing, waving ? 2.04 + 0.22 * sin(11 * t) : d * (0.105 + 0.48 * lift))
@@ -516,7 +518,7 @@ export function students(r) {
               : -1.54 - 0.38 * rise
             : seat
               ? -0.79
-              : -0.19 - 0.86 * run;
+              : -0.19 - 0.46 * run - 0.65 * sprint - 0.55 * lift;
       const elbow = multiply(
         shoulder,
         pose(0, -0.293, 0, holding ? -d * 0.286 : 0, bend, waving ? 0.78 + 0.28 * sin(11 * t) : 0)
@@ -527,11 +529,14 @@ export function students(r) {
         cast(p, t, multiply(elbow, pose(0, -0.301, 0.007)), rise);
       }
 
-      // Solve the hip and knee angles together so the support foot stays on the ground.
-      const phase = cos(step) * d;
-      const swingFoot = run * Math.max(0, phase + 0.3);
-      const ankle = 0.098 + swingFoot * (0.145 - 0.11 * d * stride);
-      const dz = 0.35 * d * stride,
+      // The planted foot travels back linearly. The free foot lifts and eases forward.
+      const phase = (step / (2 * PI) + (d === 1 ? 0.75 : 0.25)) % 1;
+      const stance = 0.45 - 0.16 * sprint;
+      const swingPhase = Math.max(0, (phase - stance) / (1 - stance));
+      const swingFoot = run * sin(PI * swingPhase);
+      const ankle = 0.098 + swingFoot * (0.14 + 0.18 * sprint) * (1.4 - swingPhase);
+      const reach = (1.03 + 0.69 * sprint) * stance * run / scale;
+      const dz = reach * (phase < stance ? 1 - 2 * phase / stance : -cos(PI * swingPhase)),
         dy = hipHeight - ankle;
       const knee = seat ? 1.22 : 2 * acos(clamp(hypot(dy, dz) / 0.836, 0, 1)) + 0.68 * lift;
       const pitch = seat ? -1.252 : atan2(-dz, dy) - knee / 2 - 0.43 * d * lift;
