@@ -1,3 +1,4 @@
+import { sign } from "./campus-models.js";
 import { chassis, controls, rigs } from "./vehicles.js";
 import { clamp, multiply, pose } from "./world.js";
 export const colors = [0xe93736, 0x008d94, 0xffb017, 0x6055d4, 0x49a64a, 0xc94b95, 0x2674e5, 0xf86b2f];
@@ -8,8 +9,8 @@ const ink = 0x172239,
   brass = 0xf8b24e;
 const skinTones = [0xe2a072, 0xf3b982, 0xaf6446, 0xe69b69, 0x945338, 0xffc699, 0xd68853, 0xc5875f];
 const hairTones = [0x412a2d, 0x532f23, 0x272231, 0x22212c, 0x251929, 0x9e4727, 0x392128, 0x2f2128];
-const guides = [0xe58c2d, 0x16826e, 0xcc4b63];
-const heights = [1.8, 1.73, 1.76, 1.81, 1.78, 1.72, 1.82, 1.75, 1.79, 1.83, 1.74];
+const guides = [0xe58c2d, 0x16826e, 0xcc4b63, 0x20212c, 0xf3e5cb, 0x262934];
+const heights = [1.8, 1.73, 1.76, 1.81, 1.78, 1.72, 1.82, 1.75, 1.79, 1.83, 1.74, 1.78, 1.82, 1.73];
 
 function face(m, id, skin, hair, tint) {
   const ponytail = id === 1 || id === 7 || id === 10;
@@ -98,7 +99,7 @@ function face(m, id, skin, hair, tint) {
       for (const d of [-1, 1]) m.beam(hair, [d * 0.089, 0.167, 0.02], [d * 0.121, -0.015, 0.036], 0.037, 0.031);
     }
   }
-  if (id === 3 || id === 8) {
+  if (id === 3 || id === 8 || id === 11) {
     for (const d of [-1, 1]) {
       m.at(pose(d * 0.046, 0.121, 0.109, d * 0.27), () => {
         for (const side of [-1, 1]) {
@@ -110,6 +111,30 @@ function face(m, id, skin, hair, tint) {
     }
     m.box(ink, 0, 0.128, 0.118, 0.027, 0.006, 0.006);
   }
+}
+
+function laptopBag(m) {
+  const black = 0x171a25, seam = 0x393e50, lime = 0xbdda40;
+  for (const d of [-1, 1]) {
+    m.beam(black, [d * 0.145, 0.075, 0.074], [d * 0.13, 0.47, 0.124], 0.032);
+    m.beam(black, [d * 0.13, 0.47, 0.124], [d * 0.12, 0.55, 0.046], 0.033);
+    m.beam(black, [d * 0.12, 0.55, 0.046], [d * 0.12, 0.486, -0.157], 0.03);
+    m.box(seam, d * 0.14, 0.285, 0.136, 0.057, 0.035, 0.012);
+    m.beam(lime, [d * 0.068, 0.508, -0.19], [d * 0.043, 0.564, -0.19], 0.012);
+  }
+  m.box(lime, 0, 0.563, -0.19, 0.094, 0.024, 0.022);
+  m.lathe(black, 0, 0, -0.205, [[0.16,0.021],[0.189,0.061],[0.189,0.437],[0.154,0.499],[0.092,0.52]], 10, 1, 0.57);
+  m.box(0x292d3b, 0, 0.241, -0.307, 0.32, 0.398, 0.068);
+  m.box(black, 0, 0.148, -0.345, 0.31, 0.191, 0.042);
+  for (const y of [0.249,0.326]) {
+    m.box(seam, 0, y, -0.351, 0.294, 0.008, 0.018);
+    m.box(0x969eaa, 0.119, y - 0.014, -0.365, 0.009, 0.031, 0.009);
+  }
+  m.at(pose(0,0,0,PI), () => sign(m, "MONSTER", 0.384, 0.343, 0.253, 0.035, 0xeff3fb));
+  m.lathe(0x8db9d7, 0.193, 0.104, -0.201, [[0.047,0],[0.05,0.225],[0.025,0.264]], 8);
+  m.box(0x285db2, 0.193, 0.379, -0.201, 0.048, 0.03, 0.046);
+  m.box(0x375693, 0.193, 0.28, -0.201, 0.094, 0.065, 0.093);
+  m.box(black, 0.18, 0.15, -0.201, 0.136, 0.183, 0.134);
 }
 
 function backpack(m, tint, fabric) {
@@ -174,11 +199,13 @@ function backpack(m, tint, fabric) {
 
 function outfit(r, id) {
   const tint = colors[id] ?? guides[id - 8];
+  const commuter = id >= 11;
+  const shorts = id === 11;
   const skin = skinTones[id % 8],
     hair = hairTones[id % 8],
-    trousers = [0x354c70, 0x27324b, 0x426895, 0x292a41][id % 4];
-  const varsity = id % 3 === 0;
-  const tee = id % 3 === 1;
+    trousers = commuter ? (id === 12 ? 0xbca482 : 0x1b2030) : [0x354c70, 0x27324b, 0x426895, 0x292a41][id % 4];
+  const varsity = !commuter && id % 3 === 0;
+  const tee = commuter ? id !== 13 : id % 3 === 1;
   const torso = r.mesh((m) => {
     m.ball(trousers, 0, 0.003, 0, 0.184, 0.109, 0.119, 9);
     m.lathe(
@@ -199,12 +226,12 @@ function outfit(r, id) {
       0.65
     );
     m.lathe(
-      tee ? canvas : ink,
+      commuter ? tint : tee ? canvas : ink,
       0,
       0,
       0,
       [
-        [0.191, -0.007],
+        commuter ? [0.211, -0.093] : [0.191, -0.007],
         [0.192, 0.026]
       ],
       12,
@@ -226,8 +253,12 @@ function outfit(r, id) {
       0.8
     );
     if (tee) {
-      m.box(canvas, 0, 0.386, 0.134, 0.139, 0.047, 0.007);
-      for (const d of [-1, 0, 1]) m.box(tint, d * 0.037, 0.386, 0.139, 0.022, 0.023, 0.005);
+      if (!commuter) {
+        m.box(canvas, 0, 0.386, 0.134, 0.139, 0.047, 0.007);
+        for (const d of [-1, 0, 1]) m.box(tint, d * 0.037, 0.386, 0.139, 0.022, 0.023, 0.005);
+      } else if (id === 12) {
+        for (const y of [0.37,0.399,0.428]) m.box(0xb63d35, 0, y, 0.135, 0.151, 0.018, 0.007);
+      }
     } else if (varsity) {
       m.beam(canvas, [0, 0.023, 0.126], [0, 0.231, 0.117], 0.008);
       m.beam(canvas, [0, 0.231, 0.117], [0, 0.427, 0.134], 0.008);
@@ -241,13 +272,14 @@ function outfit(r, id) {
       }
       m.box(tint, 0, 0.147, 0.112, 0.222, 0.103, 0.026);
     }
-    backpack(m, tint, id % 2 ? 0x7c4837 : 0x233960);
+    if (commuter) laptopBag(m);
+    else backpack(m, tint, id % 2 ? 0x7c4837 : 0x233960);
   });
   const head = r.mesh((m) => face(m, id, skin, hair, tint));
   const sleeve = varsity ? canvas : tint;
   const upperArm = r.mesh((m) => {
     m.ball(sleeve, 0, 0, 0, 0.085, 0.077, 0.09, 7);
-    m.beam(sleeve, [0, 0, 0], [0, tee ? -0.17 : -0.297, 0], 0.083, tee ? 0.079 : 0.065, 8);
+    m.beam(sleeve, [0, 0, 0], [0, tee ? (commuter ? -0.235 : -0.17) : -0.297, 0], 0.083, commuter ? 0.094 : tee ? 0.079 : 0.065, 8);
     if (tee) m.beam(skin, [0, -0.156, 0], [0, -0.306, 0], 0.055, 0.048, 7);
     else m.beam(tint, [0, -0.126, 0], [0, -0.151, 0], 0.08, 0.078, 8);
   });
@@ -259,9 +291,16 @@ function outfit(r, id) {
     m.ball(skin, 0, -0.301, 0.007, 0.043, 0.073, 0.05, 7);
   });
   const thigh = r.mesh((m) => {
-    m.beam(trousers, [0, 0.03, 0], [0, -0.424, 0], 0.098, 0.073, 9);
+    m.beam(trousers, [0, 0.03, 0], [0, -0.424, 0], 0.098, shorts ? 0.101 : 0.073, 9);
   });
   const shin = r.mesh((m) => {
+    if (shorts) {
+      m.ball(skin, 0, 0, 0, 0.073, 0.07, 0.072, 7);
+      m.beam(skin, [0,0,0], [0,-0.21,0], 0.069, 0.059, 8);
+      m.beam(0x363944, [0,-0.179,0], [0,-0.42,0], 0.068, 0.051, 8);
+      m.beam(ink, [0,-0.178,0], [0,-0.209,0], 0.07, 0.068, 8);
+      return;
+    }
     m.ball(trousers, 0, 0, 0, 0.074, 0.074, 0.074, 7);
     m.lathe(
       trousers,
@@ -278,8 +317,9 @@ function outfit(r, id) {
     m.beam(canvas, [0, -0.364, 0], [0, -0.43, 0], 0.053, 0.055);
   });
   const shoe = r.mesh((m) => {
+    if (shorts) m.ball(ink, 0, 0.024, 0, 0.074, 0.092, 0.089, 8);
     m.lathe(
-      canvas,
+      shorts ? 0x30303a : canvas,
       0,
       0,
       0.056,
@@ -292,10 +332,10 @@ function outfit(r, id) {
       1,
       2.02
     );
-    m.ball(canvas, 0, -0.044, 0.056, 0.073, 0.055, 0.138, 9);
+    m.ball(shorts ? 0x151722 : canvas, 0, -0.044, 0.056, 0.073, 0.055, 0.138, 9);
     m.ball(tint, 0, -0.016, -0.014, 0.07, 0.061, 0.081, 8);
     m.box(ink, 0, -0.054, -0.073, 0.11, 0.028, 0.022);
-    for (let j = 0; j < 3; j++) m.box(ink, 0, 0.013 - j * 0.005, 0.045 + j * 0.019, 0.077, 0.009, 0.009);
+    for (let j = 0; j < 3; j++) m.box(shorts ? 0x808498 : ink, 0, 0.013 - j * 0.005, 0.045 + j * 0.019, 0.077, 0.009, 0.009);
   });
   return { torso, head, upperArm, forearm, thigh, shin, shoe };
 }
@@ -429,6 +469,7 @@ function rider(r) {
       chain(base, [x + d * 0.094, y, z], ankle, 0.418, false, thigh, shin);
       shoe(multiply(base, pose(...ankle, i === 1 ? d * 0.16 : 0, i === 3 ? -0.29 : 0)));
     }
+    return face;
   };
 }
 
@@ -454,10 +495,12 @@ export function students(r) {
       return drive(p, outfits.get(id));
     }
     const { torso, head, upperArm, forearm, thigh, shin, shoe } = outfits.get(id);
-    const run = seat ? 0 : p.run,
-      lift = clamp(jump * 3, 0, 1);
+    const lift = clamp(jump * 3, 0, 1);
+    const run = seat ? 0 : p.run * (1 - lift),
+      sprint = run * p.sprint,
+      landing = seat ? 0 : p.landing;
     const stride = sin(step) * run;
-    const hipHeight = seat ? 0.65 : 0.934 - 0.033 * run - 0.043 * stride * stride;
+    const hipHeight = seat ? 0.65 : 0.934 - 0.023 * run - 0.092 * stride * stride - 0.105 * landing;
     const scale = heights[id] / 1.778;
     const hip = pose(x, y + jump + hipHeight * scale, z, yaw, 0, 0, scale);
     const chest = multiply(
@@ -466,72 +509,80 @@ export function students(r) {
         0,
         0.004 * sin(t * 2.51 + id),
         seat ? 0.074 : 0,
-        0.11 * stride,
-        run * 0.135 + (study ? 0.08 : 0),
-        0.032 * cos(step) * run
+        (0.105 + 0.055 * sprint) * stride,
+        (p.route ? 0.13 : 0) + run * 0.09 + sprint * 0.14 + 0.16 * landing + (study ? 0.08 : 0),
+        0.04 * cos(step) * run
       )
     );
     torso(chest);
-    head(
-      multiply(
-        chest,
-        pose(
-          0,
-          0.552,
-          0.021,
-          study ? 0 : 0.135 * sin(t * 1.12 + id) * (1 - run),
-          study ? 0.42 : -run * 0.095,
-          0.022 * cos(t * 1.67 + id)
-        )
+    const face = multiply(
+      chest,
+      pose(
+        0,
+        0.552,
+        0.021,
+        study ? 0 : 0.135 * sin(t * 1.12 + id) * (1 - run),
+        study ? 0.42 : -run * 0.075 - sprint * 0.095,
+        0.022 * cos(t * 1.67 + id)
       )
     );
+    head(face);
     if (study) book(multiply(chest, pose(0, seat?.table ? 0.413 : 0.331, 0.423, 0, -0.49)));
     for (const d of [-1, 1]) {
       const waving = wave && d === 1;
       const rodHand = fishing && d === -1;
       const holding = study || seat?.table || rodHand;
-      const swing = waving
-        ? -0.22
-        : seat?.table && !study
-          ? -0.69
-          : holding
-            ? -0.42
-            : seat
-              ? -0.21
-              : 0.56 * stride * d + 0.19 * run;
-      const shoulder = multiply(
-        chest,
-        pose(d * 0.202, 0.466, 0, 0, swing, waving ? 2.04 + 0.22 * sin(11 * t) : d * (0.105 + 0.48 * lift))
-      );
-      upperArm(shoulder);
-      const bend = waving
-        ? -0.14
-        : seat?.table && !study
-          ? p.room >= 2
-            ? -1.0
-            : -1.48
-          : holding
-            ? seat?.table
-              ? -1.86
-              : -1.54 - 0.38 * rise
-            : seat
-              ? -0.79
-              : -0.19 - 0.86 * run;
-      const elbow = multiply(
-        shoulder,
-        pose(0, -0.293, 0, holding ? -d * 0.286 : 0, bend, waving ? 0.78 + 0.28 * sin(11 * t) : 0)
-      );
-      forearm(elbow);
-      if (rodHand) {
-        cast ??= fishingGear(r);
-        cast(p, t, multiply(elbow, pose(0, -0.301, 0.007)), rise);
+      if (p.route) {
+        const shoulder = multiply(chest, pose(d * 0.211, 0.466, 0, 0, -0.22, d * 0.08));
+        upperArm(shoulder);
+        forearm(multiply(shoulder, pose(0, -0.293, 0, 0, -2.54, -d * 0.28)));
+      } else {
+        const swing = waving
+          ? -0.22
+          : seat?.table && !study
+            ? -0.69
+            : holding
+              ? -0.42
+              : seat
+                ? -0.21
+                : (0.48 + 0.32 * sprint) * stride * d + 0.2 * run + lift * (0.26 + d * 0.44);
+        const shoulder = multiply(
+          chest,
+          pose(d * 0.202, 0.466, 0, 0, swing, waving ? 2.04 + 0.22 * sin(11 * t) : d * (0.105 + 0.48 * lift))
+        );
+        upperArm(shoulder);
+        const bend = waving
+          ? -0.14
+          : seat?.table && !study
+            ? p.room >= 2
+              ? -1.0
+              : -1.48
+            : holding
+              ? seat?.table
+                ? -1.86
+                : -1.54 - 0.38 * rise
+              : seat
+                ? -0.79
+                : -0.19 - 0.46 * run - 0.65 * sprint - 0.55 * lift;
+        const elbow = multiply(
+          shoulder,
+          pose(0, -0.293, 0, holding ? -d * 0.286 : 0, bend, waving ? 0.78 + 0.28 * sin(11 * t) : 0)
+        );
+        forearm(elbow);
+        if (rodHand) {
+          cast ??= fishingGear(r);
+          cast(p, t, multiply(elbow, pose(0, -0.301, 0.007)), rise);
+        }
       }
 
-      // Solve the hip and knee angles together so the support foot stays on the ground.
-      const phase = cos(step) * d;
-      const swingFoot = run * Math.max(0, phase + 0.3);
-      const ankle = 0.098 + swingFoot * (0.145 - 0.11 * d * stride);
-      const dz = 0.35 * d * stride,
+      // The planted foot travels back linearly. The free foot lifts and eases forward.
+      const phase = (step / (2 * PI) + (d === 1 ? 0.75 : 0.25)) % 1;
+      const stance = 0.45 - 0.16 * sprint;
+      const swingPhase = Math.max(0, (phase - stance) / (1 - stance));
+      const swingFoot = run * sin(PI * swingPhase);
+      const ankle = 0.098 + swingFoot * (0.14 + 0.18 * sprint) * (1.4 - swingPhase);
+      const reach = (1.03 + 0.69 * sprint) * stance * run / scale;
+      const dz = reach * (phase < stance ? 1 - 2 * phase / stance : -cos(PI * swingPhase)),
         dy = hipHeight - ankle;
       const knee = seat ? 1.22 : 2 * acos(clamp(hypot(dy, dz) / 0.836, 0, 1)) + 0.68 * lift;
       const pitch = seat ? -1.252 : atan2(-dz, dy) - knee / 2 - 0.43 * d * lift;
@@ -541,5 +592,6 @@ export function students(r) {
       shin(lower);
       shoe(multiply(lower, pose(0, -0.418, 0, 0, -pitch - knee + 0.29 * swingFoot + 0.17 * lift)));
     }
+    return face;
   };
 }

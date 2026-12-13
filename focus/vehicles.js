@@ -14,6 +14,7 @@ const sides = [-1, 1];
 export const rigs = [
   null,
   {
+    limit: 10, reverse: 2.2, acceleration: 6, drag: 3.2, brake: 12, lock: 0.54, turnRate: 2.35,
     radius: 0.123,
     axle: 0.476,
     track: 0,
@@ -23,6 +24,7 @@ export const rigs = [
     grip: 0.228
   },
   {
+    limit: 18, reverse: 3.2, acceleration: 11, drag: 2.8, brake: 16, lock: 0.48, turnRate: 2.1,
     radius: 0.298,
     axle: 0.69,
     track: 0,
@@ -32,6 +34,7 @@ export const rigs = [
     grip: 0.301
   },
   {
+    limit: 23, reverse: 5, acceleration: 9.8, drag: 2.5, brake: 18, lock: 0.57, turnRate: 1.72,
     radius: 0.296,
     axle: 1.149,
     track: 0.734,
@@ -41,14 +44,54 @@ export const rigs = [
     grip: 0.169
   }
 ];
+
+// A bicycle model steers at the front axle. Limit yaw rate at speed while
+// keeping full steering lock available for parking and tight campus paths.
+function wheelAngle(p) {
+  const rig = rigs[p.vehicle];
+  const max = Math.atan2(2 * rig.axle * rig.turnRate, Math.abs(p.speed));
+  return (p.steer || 0) * Math.min(rig.lock, max);
+}
+
+export function driveStep(p, dt, throttle, steering, brake, clear) {
+  const rig = rigs[p.vehicle];
+  const target = throttle * (throttle < 0 ? rig.reverse : rig.limit);
+  const stopping = brake || target * p.speed < 0;
+  const coasting = !throttle || Math.abs(target) < Math.abs(p.speed);
+  const rate = stopping ? rig.brake : coasting ? rig.drag : rig.acceleration;
+  const speed = p.speed + clamp((stopping ? 0 : target) - p.speed, -rate * dt, rate * dt);
+  p.steer += (steering - p.steer) * (1 - Math.exp(-dt * (steering ? 10 : 15)));
+  p.braking = stopping;
+  p.reversing = speed < -0.14 || (speed <= 0 && throttle < 0 && !brake);
+  const ds = (p.speed + speed) * 0.5 * dt;
+  const slip = Math.atan(0.5 * Math.tan(wheelAngle(p)));
+  const delta = ds * sin(slip) / rig.axle;
+  const course = p.yaw + delta * 0.5 + slip;
+  const yaw = (p.yaw + delta) % (2 * PI);
+  const x = p.x + ds * sin(course), z = p.z + ds * cos(course);
+  const blocked = ds && !clear(x, z, yaw, p.vehicle);
+  const load = blocked ? Math.sign(p.speed) : (p.speed - speed) / (rig.brake * dt);
+  p.dive += (load - p.dive) * (1 - Math.exp(-dt * 11));
+  if (blocked) {
+    p.speed = 0;
+    return { x, z };
+  }
+  p.speed = speed;
+  p.x = x;
+  p.z = z;
+  p.yaw = yaw;
+  p.travel += ds;
+}
+
 export function chassis(p) {
-  const roll = (p.vehicle === 3 ? 0.027 : -0.213) * clamp(Math.abs(p.speed || 0) * 0.11, 0, 1) * (p.steer || 0);
-  return pose(p.x, p.y, p.z, p.yaw, 0, roll);
+  const roll = (p.vehicle === 3 ? 0.044 : p.vehicle === 2 ? -0.36 : -0.18) *
+    clamp(Math.abs(p.speed) * 0.11, 0, 1) * p.steer;
+  return pose(p.x, p.y, p.z, p.yaw, p.vehicle === 3 ? p.dive * 0.034 : 0, roll);
 }
 export function controls(p) {
   const [x, y, z] = rigs[p.vehicle].bar,
     turn = p.steer || 0;
-  return p.vehicle === 3 ? pose(x, y, z, 0, 0.285, -turn * 0.56) : pose(x, y, z, turn * 0.257);
+  return p.vehicle === 3 ? pose(x, y, z, 0, 0.285, -turn * 0.76) : pose(x, y, z, wheelAngle(p));
 }
 
 function wheel(m, i) {
@@ -191,27 +234,72 @@ function handlebar(m, i) {
   }
 }
 
+function stopLights(m, i) {
+  if (i === 1) m.box(0xff6543, 0, 0.247, -0.595, 0.098, 0.035, 0.012);
+  if (i === 2) m.box(0xff6543, 0, 0.68, -0.841, 0.219, 0.066, 0.015);
+  if (i === 3) {
+    for (const d of sides) m.box(0xff5136, d * 0.514, 0.508, -1.847, 0.297, 0.099, 0.018);
+    m.box(0xff3826, 0, 0.806, -1.357, 0.44, 0.033, 0.046);
+  }
+}
+
+// Project the rear axle along the same steering arc as the car. Test the
+// body centre against campus obstacles, so the marks end at a blocked path.
+export function parkingPath(p, clear, mark) {
+  const { axle } = rigs[3];
+  const curvature = Math.tan(wheelAngle(p)) / (2 * axle);
+  let x = p.x - axle * sin(p.yaw), z = p.z - axle * cos(p.yaw);
+  let yaw = p.yaw;
+  const step = 0.23;
+  for (let i = 1; i <= 16; i++) {
+    const mid = yaw - step * curvature / 2;
+    x -= step * sin(mid);
+    z -= step * cos(mid);
+    yaw -= step * curvature;
+    if (!clear(x + axle * sin(yaw), z + axle * cos(yaw), yaw, 3)) {
+      mark(x, z, yaw, true);
+      break;
+    }
+    if (i >= 4 && i % 2 === 0) mark(x, z, yaw, false);
+  }
+}
+
 export function vehicles(r) {
   const models = [];
-  return function draw(p) {
+  let guide, stop;
+  return function draw(p, clear) {
     const i = p.vehicle;
     if (!i) return;
     const { radius, axle, track } = rigs[i];
-    const { body, tire, bar } = (models[i] ??= {
+    const { body, tire, bar, lights } = (models[i] ??= {
       body: r.mesh([null, scooter, motor, car][i]),
       tire: r.mesh((m) => wheel(m, i)),
-      bar: r.mesh((m) => handlebar(m, i))
+      bar: r.mesh((m) => handlebar(m, i)),
+      lights: r.mesh((m) => stopLights(m, i))
     });
     const base = chassis(p);
     body(base);
+    if (p.braking) lights(base, 3);
+    if (clear && p.reversing && i === 3) {
+      guide ??= r.mesh(m => {
+        for (const d of sides) m.box(0xffcb44, track * d, 0, 0, 0.078, 0.012, 0.31);
+      });
+      stop ??= r.mesh(m => m.box(0xff4936, 0, 0, 0, 1.7, 0.016, 0.11));
+      parkingPath(p, clear, (x, z, yaw, blocked) => {
+        (blocked ? stop : guide)(pose(x, p.y + 0.035, z, yaw), 3);
+      });
+    }
     bar(multiply(base, controls(p)));
+    const wheels = i === 3 ? pose(p.x, p.y, p.z, p.yaw) : base;
+    const steer = wheelAngle(p);
+    const curvature = Math.tan(steer) / (2 * axle);
     for (const d of sides)
-      for (const x of track ? sides : [0])
+      for (const x of track ? sides : [0]) {
+        // Inner and outer front wheels follow concentric circles.
+        const angle = Math.atan2(2 * axle * curvature, 1 - x * track * curvature);
         tire(
-          multiply(
-            i === 3 ? pose(p.x, p.y, p.z, p.yaw) : base,
-            pose(x * track, radius, d * axle, d > 0 ? (p.steer || 0) * 0.257 : 0, (p.travel || 0) / radius)
-          )
+          multiply(wheels, pose(x * track, radius, d * axle, d > 0 ? angle : 0, (p.travel || 0) / radius))
         );
+      }
   };
 }

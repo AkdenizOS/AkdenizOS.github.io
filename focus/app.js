@@ -24,14 +24,7 @@ const cove = setupCove({
   courses: () => state.courses,
   subject: () => state.task,
   selectCourse: name => selectCourse(name, true),
-  record(name, level, seconds) {
-    const i = state.courses.findIndex(c => c.name === name);
-    if (i < 0) return;
-    const course = state.courses[i];
-    if (course.best?.[level] <= seconds) return;
-    state.courses = state.courses.with(i, { ...course, best: { ...course.best, [level]: seconds } });
-    save();
-  },
+  updateTitle,
   getCount: () => summary(state.log, new Date()).entries.length,
   canStart: () => !room && !(state.round.mode === "focus" && inProgress()),
   unlock, notice: toast,
@@ -134,6 +127,14 @@ function render() {
   tick();
 }
 
+function updateTitle() {
+  const { round } = state;
+  const title = !$(".scene").hidden || round.until
+    ? remaining(round, Date.now()) ? $("#timer").textContent + " · " + modes[round.mode] : "Süre doldu"
+    : "Akdeniz Kampüsü";
+  document.title = title + " · AkdenizOS";
+}
+
 function tick() {
   clearTimeout(ticker);
   const now = Date.now();
@@ -154,8 +155,7 @@ function tick() {
   }
   const time = clockText(left);
   if ($("#timer").textContent !== time) $("#timer").textContent = time;
-  const title = left ? time + " · " + modes[round.mode] : "Süre doldu";
-  document.title = title + " · AkdenizOS";
+  updateTitle();
   const progress = 1 - left / round.span;
   $(".sea").style.setProperty("--progress", (round.mode === "focus" ? progress : 1 - progress) * 100 + "%");
   cove.sail(now);
