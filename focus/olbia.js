@@ -1,4 +1,5 @@
 import { sign } from "./campus-models.js";
+import { bounds } from "./campus-geometry.js";
 import { pose, TAU } from "./world.js";
 const { cos, sin, hypot, atan2, PI } = Math;
 // Control points from the Olbia Social Centre site plan, aligned to the mapped footpath and theatre.
@@ -13,7 +14,9 @@ const limestone = 0xd6be96,
   wood = 0x87513a,
   tile = 0xcb754b;
 export const olbia = [];
+export const storefronts = [];
 function row(points, side, kind = "shop", width = 8) {
+  const start = olbia.length;
   const pts = points.map(world);
   const back = pts.map(([x, z], i) => {
     const a = pts[Math.max(i - 1, 0)],
@@ -25,6 +28,16 @@ function row(points, side, kind = "shop", width = 8) {
   });
   for (let i = 1; i < pts.length; i++) {
     olbia.push({ p: [...pts[i - 1], ...pts[i], ...back[i], ...back[i - 1]], kind, side });
+  }
+  if (kind !== "shop") return;
+  for (let i = start; i < olbia.length; i += 3) {
+    const shops = olbia.slice(i, i + 3);
+    storefronts.push({
+      ...bounds(shops.flatMap(b => b.p)),
+      build(m) {
+        shops.forEach((b, j) => storefront(m, b, w => shop(m, w, i + j)));
+      }
+    });
   }
 }
 row(
@@ -325,14 +338,18 @@ function shrubs(m) {
     });
   }
 }
+function storefront(m, b, build) {
+  const [x, z, u, v] = b.p;
+  const angle = atan2(z - v, u - x) + (b.side > 0 ? PI : 0);
+  m.at(pose((x + u) / 2, 1.02, (z + v) / 2, angle), () => build(hypot(u - x, v - z)));
+}
 export function olbiaModel(m, detail) {
   if (detail) shrubs(m);
   paving(m);
   clock(m);
-  for (const [i, b] of olbia.entries()) {
+  for (const b of olbia) {
     if (b.kind === "clock") continue;
-    const [x, z, u, v, h, k, a, c] = b.p,
-      w = hypot(u - x, v - z);
+    const [x, z, u, v, h, k, a, c] = b.p;
     if (b.kind === "shop") {
       const top = [
         [x, 4.79, z],
@@ -346,12 +363,7 @@ export function olbiaModel(m, detail) {
         m.face(limestone, p, q, [q[0], 1, q[2]], [p[0], 1, p[2]]);
       }
       m.face(tile, ...top);
-      const midpoint = [(x + u) / 2, 4.79, (z + v) / 2];
-
-      m.at(pose(midpoint[0], 1.02, midpoint[2], atan2(z - v, u - x) + (b.side > 0 ? PI : 0)), () => {
-        m.box(tile, 0, 3.76, 0, w + 0.18, 0.23, 0.98);
-        if (detail) shop(m, w, i);
-      });
+      storefront(m, b, w => m.box(tile, 0, 3.76, 0, w + 0.18, 0.23, 0.98));
     } else {
       const count = b.kind === "steps" ? 7 : 12;
       const pt = (t, y, side) =>

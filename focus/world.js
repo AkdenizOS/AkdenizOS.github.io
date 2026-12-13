@@ -45,7 +45,11 @@ export function pose(x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0, size = 1
 }
 const identity = pose();
 function point(m, [x, y, z]) {
-  return [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
+  return [
+    m[0] * x + m[4] * y + m[8] * z + m[12],
+    m[1] * x + m[5] * y + m[9] * z + m[13],
+    m[2] * x + m[6] * y + m[10] * z + m[14]
+  ];
 }
 function view(eye, back) {
   const right = unit(cross([0, 1, 0], back)),
@@ -70,8 +74,17 @@ function view(eye, back) {
   ];
 }
 
+// Keep position and flat normal at full precision, then four normalized colour bytes.
+const stride = 28;
 export class Mesh {
-  vertices = [];
+  vertices = new Float32Array(7 * 128);
+  bytes = new Uint8Array(this.vertices.buffer);
+  count = 0;
+  indices = [];
+  minX = Infinity;
+  maxX = -Infinity;
+  minZ = Infinity;
+  maxZ = -Infinity;
   frame = identity;
   at(transform, build) {
     const outer = this.frame;
@@ -80,12 +93,30 @@ export class Mesh {
     this.frame = outer;
   }
   face(color, ...points) {
-    const p = points.map((v) => point(this.frame, v));
+    const p = this.frame === identity ? points : points.map((v) => point(this.frame, v));
     const n = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])));
-    for (let i = 2; i < p.length; i++) {
-      for (const v of [p[0], p[i - 1], p[i]])
-        this.vertices.push(...v, ...n, (color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255);
+    const start = this.count;
+    if ((start + p.length) * 7 > this.vertices.length) {
+      const next = new Float32Array(Math.max(this.vertices.length * 2, (start + p.length) * 7));
+      next.set(this.vertices);
+      this.vertices = next;
+      this.bytes = new Uint8Array(next.buffer);
     }
+    for (const v of p) {
+      const offset = this.count++ * 7;
+      this.vertices.set(v, offset);
+      this.vertices.set(n, offset + 3);
+      const c = offset * 4 + 24;
+      this.bytes[c] = color >> 16;
+      this.bytes[c + 1] = color >> 8;
+      this.bytes[c + 2] = color;
+      this.bytes[c + 3] = 255;
+      this.minX = Math.min(this.minX, v[0]);
+      this.maxX = Math.max(this.maxX, v[0]);
+      this.minZ = Math.min(this.minZ, v[2]);
+      this.maxZ = Math.max(this.maxZ, v[2]);
+    }
+    for (let i = start + 2; i < this.count; i++) this.indices.push(start, i - 1, i);
   }
   box(color, x, y, z, w, h, d) {
     const v = [];
@@ -164,25 +195,26 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 color;
 uniform mat4 vp, model;
-uniform float time;
-uniform highp int kind;
 out vec3 p, n, tint;
 void main(){
   p=(model*vec4(position,1.)).xyz;
   n=mat3(model)*normal; tint=color;
   gl_Position=vp*vec4(p,1.);
 }`;
-const fragment = `#version 300 es
+const fadeRadius = 1.78;
+const fragment = (kind) => `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
 in vec3 p,n,tint;
 uniform sampler2DShadow shade;
 uniform mat4 lightVP;
 uniform vec3 eye, hero;
-uniform highp int kind;
+uniform bool lightweight;
+const int kind = ${kind};
 uniform float time;
 out vec4 frag;
 float shadow(vec3 v){
+  if(lightweight) return 1.;
   vec3 q=(lightVP*vec4(v,1.)).xyz*.5+.5;
   if(max(abs(q.x-.5),abs(q.y-.5))>.495) return 1.;
   vec2 s=vec2(.55,-.55)/2048.;
@@ -239,8 +271,8 @@ void main(){
       vec3 aim=hero-eye;
       float along=dot(aim,ray);
       float gap=length(aim-along*ray);
-      if(dist<along-.27 && gap<1.78){
-        float visibility=smoothstep(.85,1.78,gap);
+      if(dist<along-.27 && gap<${fadeRadius}){
+        float visibility=smoothstep(.85,${fadeRadius},gap);
         if(hash(gl_FragCoord.xy)>visibility) discard;
       }
     }
@@ -251,10 +283,10 @@ void main(){
     vec3 fill=mix(vec3(.62,.54,.55),vec3(.74,.84,1.),N.y*.5+.5);
     c=tint*(fill*.86+vec3(.57,.47,.27)*lit*light)+vec3(.04,.036,.045);
     c+=.07*pow(1.-abs(dot(N,ray)),4.)*light;
-    if(p.y<.96) c*=.86+.18*noise(p.xz*.19)+.11*noise(p.xz*2.);
+    if(!lightweight && p.y<.96) c*=.86+.18*noise(p.xz*.19)+.11*noise(p.xz*2.);
     c*=.86+.14*smoothstep(-.1,1.8,p.y);
   }
-  float fog=1.-exp(-.000044*dist*dist);
+  float fog=1.-exp(-(lightweight ? .000105 : .000044)*dist*dist);
   frag=vec4(mix(c,air,fog),1.);
 }`;
 
@@ -278,7 +310,7 @@ export function renderer(canvas) {
     if (!gl.getProgramParameter(result, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(result));
     return result;
   }
-  const main = program(vertex, fragment);
+
   const depth = program(
     vertex,
     `#version 300 es
@@ -287,13 +319,17 @@ export function renderer(canvas) {
   );
   const locations = (pr) =>
     Object.fromEntries(
-      ["vp", "model", "time", "kind", "eye", "hero", "lightVP"].map((k) => [
+      ["vp", "model", "time", "eye", "hero", "lightVP", "lightweight"].map((k) => [
         k,
         gl.getUniformLocation(pr, k)
       ])
     );
-  const scene = locations(main),
-    sun = locations(depth);
+  const sun = locations(depth);
+  // A constant material lets the compiler eliminate unrelated effects, especially discard.
+  const programs = Array.from({ length: 6 }, (_, kind) => {
+    const pr = program(vertex, fragment(kind));
+    return { pr, ...locations(pr) };
+  });
   const sunlight = multiply(
     [1 / 46, 0, 0, 0, 0, 1 / 46, 0, 0, 0, 0, -1 / 100, 0, 0, 0, 0, 1],
     view([0, 0, 0], unit([-0.55, 1, 0.46]))
@@ -301,7 +337,14 @@ export function renderer(canvas) {
   const buffer = gl.createFramebuffer(),
     texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048);
+  let light;
+  function setLightweight(enabled) {
+    if (light === enabled) return;
+    light = enabled;
+    // Keep the sampler complete even when the shadow pass is disabled.
+    const size = light ? 1 : 2048;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  }
   for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
     gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -315,8 +358,8 @@ export function renderer(canvas) {
     eye,
     hero,
     lightVP = sunlight,
-    aspect,
-    f;
+    fadeLeft, fadeRight, fadeBack, fadeFront,
+    width, height, horizontal, vertical;
   const calls = [];
   function mesh(build) {
     const m = new Mesh();
@@ -325,86 +368,113 @@ export function renderer(canvas) {
     gl.bindVertexArray(vao);
     const data = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, data);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.vertices), gl.STATIC_DRAW);
-    for (let i = 0; i < 3; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
-    }
-    const count = m.vertices.length / 9;
-    const draw = (transform = identity, kind = 0, shadow = kind === 0 || kind === 4) =>
-      calls.push({ vao, count, transform, kind, shadow });
+    gl.bufferData(gl.ARRAY_BUFFER, m.bytes.subarray(0, m.count * stride), gl.STATIC_DRAW);
+    for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, stride, 24);
+    const indices = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    const small = m.count <= 65535;
+    const type = small ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, small ? new Uint16Array(m.indices) : new Uint32Array(m.indices), gl.STATIC_DRAW);
+    const count = m.indices.length;
+    const { minX, minZ, maxX, maxZ } = m;
+    const draw = (transform = identity, kind = 0, shadow = kind === 0 || kind === 4) => {
+      // Only a surface within the camera-to-player corridor can hide the player.
+      if (kind === 4 && transform === identity &&
+          (maxX < fadeLeft || minX > fadeRight || maxZ < fadeBack || minZ > fadeFront)) kind = 0;
+      calls.push({ vao, count, type, transform, kind, shadow });
+    };
     draw.dispose = () => {
       gl.deleteVertexArray(vao);
       gl.deleteBuffer(data);
+      gl.deleteBuffer(indices);
     };
     return draw;
   }
   const sky = mesh((m) => m.box(0, 0, 0, 0, 560, 560, 560));
   function camera(position, target, wide = 0, aim = target) {
-    aspect = canvas.clientWidth / canvas.clientHeight;
-    const ratio = Math.min(devicePixelRatio, 1.6, Math.sqrt(2400000 / (canvas.clientWidth * canvas.clientHeight)));
-    const w = Math.round(canvas.clientWidth * ratio),
-      h = Math.round(canvas.clientHeight * ratio);
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    const aspect = width / height;
+    const pixels = light ? 720000 : 2400000;
+    const ratio = Math.min(devicePixelRatio, light ? 1 : 1.6, Math.sqrt(pixels / (width * height)));
+    const w = Math.round(width * ratio),
+      h = Math.round(height * ratio);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
-    f = clamp(1.85 * aspect, 1.24, 1.85 - wide * 0.5);
+    const f = clamp(1.85 * aspect, 1.24, 1.85 - wide * 0.5);
+    horizontal = Math.hypot(1, f / aspect);
+    vertical = Math.hypot(1, f);
     eye = position;
     hero = [target[0], target[1] - 0.92, target[2]];
+    fadeLeft = Math.min(hero[0], eye[0]) - fadeRadius;
+    fadeRight = Math.max(hero[0], eye[0]) + fadeRadius;
+    fadeBack = Math.min(hero[2], eye[2]) - fadeRadius;
+    fadeFront = Math.max(hero[2], eye[2]) + fadeRadius;
     vp = multiply(
       [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, -1.0005, -1, 0, 0, -0.2, 0],
       view(eye, unit(sub(eye, aim)))
     );
-    sky(pose(...eye), 2);
   }
   function project(x, y, z) {
     const [u, v] = point(vp, [x, y, z]);
     const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-    if (w < 0.35) return;
-    return { x: ((1 + u / w) * canvas.clientWidth) / 2, y: ((1 - v / w) * canvas.clientHeight) / 2, depth: w };
+    if (w < 0.35 || Math.abs(u) > w) return;
+    return { x: ((1 + u / w) * width) / 2, y: ((1 - v / w) * height) / 2, depth: w };
   }
   function visible(x, y, z, radius) {
     const depth = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-    if (depth < -radius || depth > 228 + radius) return false;
+    if (depth < -radius || depth > (light ? 150 : 228) + radius) return false;
     const u = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
     const v = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
-    return (
-      Math.abs(u) <= depth + radius * Math.hypot(1, f / aspect) && Math.abs(v) <= depth + radius * Math.hypot(1, f)
-    );
+    return Math.abs(u) <= depth + radius * horizontal && Math.abs(v) <= depth + radius * vertical;
   }
-  function pass(loc) {
+  function pass(shadow, time) {
+    let loc = shadow ? sun : null;
     for (const call of calls) {
-      if (loc === sun && !call.shadow) continue;
-      gl.uniform1i(loc.kind, call.kind);
+      if (shadow && !call.shadow) continue;
+      if (!shadow && loc !== programs[call.kind]) {
+        loc = programs[call.kind];
+        gl.useProgram(loc.pr);
+        if (loc.vpFrame !== vp) {
+          loc.vpFrame = vp;
+          gl.uniform1i(loc.lightweight, Number(light));
+          gl.uniformMatrix4fv(loc.vp, false, vp);
+          gl.uniformMatrix4fv(loc.lightVP, false, lightVP);
+          gl.uniform3fv(loc.eye, eye);
+          gl.uniform3fv(loc.hero, hero);
+          gl.uniform1f(loc.time, time);
+        }
+      }
       gl.uniformMatrix4fv(loc.model, false, call.transform);
       gl.bindVertexArray(call.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, call.count);
+      gl.drawElements(gl.TRIANGLES, call.count, call.type, 0);
     }
   }
   function paint(time) {
-    // Snap the shadow volume to a grid to keep nearby shadows steady while walking.
-    lightVP = multiply(sunlight, pose(-Math.round(hero[0]/12)*12, 0, -Math.round(hero[2]/12)*12));
-    gl.useProgram(depth);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
-    gl.viewport(0, 0, 2048, 2048);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.uniformMatrix4fv(sun.vp, false, lightVP);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1.2, 2);
-    pass(sun);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.useProgram(main);
+    if (!light) {
+      // Snap the shadow volume to a grid to keep nearby shadows steady while walking.
+      lightVP = multiply(sunlight, pose(-Math.round(hero[0]/12)*12, 0, -Math.round(hero[2]/12)*12));
+      gl.useProgram(depth);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+      gl.viewport(0, 0, 2048, 2048);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(sun.vp, false, lightVP);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.2, 2);
+      pass(true, time);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
-    gl.uniformMatrix4fv(scene.vp, false, vp);
-    gl.uniformMatrix4fv(scene.lightVP, false, lightVP);
-    gl.uniform3fv(scene.eye, eye);
-    gl.uniform3fv(scene.hero, hero);
-    gl.uniform1f(scene.time, time);
-    pass(scene);
+    sky(pose(...eye), 2);
+    pass(false, time);
     calls.length = 0;
   }
-  return { mesh, camera, paint, project, visible, eye: () => eye };
+  return { mesh, camera, paint, project, visible, eye: () => eye, setLightweight, lightweight: () => light };
 }
