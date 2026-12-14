@@ -34,7 +34,10 @@ async function readInput(request: Request) {
   catch { throw new RequestError(400, "invalid_input"); }
   if (!input || typeof input !== "object" || Array.isArray(input))
     throw new RequestError(400, "invalid_input");
-  const body = input as Record<string, unknown>;
+  return input as Record<string, unknown>;
+}
+
+function application(body: Record<string, unknown>) {
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const phone = typeof body.phone === "string" ? body.phone.trim() : "";
@@ -48,6 +51,18 @@ async function readInput(request: Request) {
     || !token || token.length > 2048 || body.website || body.noticeVersion !== NOTICE_VERSION)
     throw new RequestError(400, "invalid_input");
   return { name, email, phone: phone || null, work, token };
+}
+
+function campusIssue(data: Record<string, unknown>) {
+  const { kind, title, body, token } = data;
+  if ((kind !== "bug" && kind !== "world" && kind !== "feature")
+    || typeof title !== "string" || !title.startsWith("[Kampüs · ") || title.length > 125 || /[\x00-\x1f]/.test(title)
+    || typeof body !== "string" || !body.includes("### Oyun içi konum (metre)") || body.length > 2500
+    || typeof token !== "string" || !token || token.length > 2048)
+    throw new RequestError(400, "invalid_input");
+  // Public submissions must not ping GitHub users or embed tracking images.
+  const plain = (value: string) => value.replace(/@/g, "＠").replace(/</g, "&lt;").replace(/!\[/g, "! [");
+  return { kind, title: plain(title.trim()), body: plain(body.trim()), token };
 }
 
 export async function sendApplicationEmails(env: Env, id: string) {
@@ -95,17 +110,35 @@ export default {
     const path = new URL(request.url).pathname.replace(/^\/api(?=\/)/, "");
     if (path === "/health" && request.method === "GET") return reply({ ok: true });
     if (path === "/config" && request.method === "GET")
-      return reply({ sitekey: env.TURNSTILE_SITE_KEY });
+      return reply({ sitekey: env.TURNSTILE_SITE_KEY, campusIssues: !!env.KAMPUS_QUEUE_KEY });
+    if (path === "/kampus/queue") {
+      if (!env.KAMPUS_QUEUE_KEY || request.headers.get("Authorization") !== "Bearer " + env.KAMPUS_QUEUE_KEY)
+        return reply({ error: "unauthorized" }, 401);
+      if (request.method === "GET") {
+        const rows = await env.DB.prepare("SELECT id, title, body FROM campus_issues ORDER BY created_at LIMIT 5").all();
+        return reply(rows.results);
+      }
+      if (request.method === "DELETE") {
+        const id = new URL(request.url).searchParams.get("id");
+        if (!id) return reply({ error: "missing_id" }, 400);
+        await env.DB.prepare("DELETE FROM campus_issues WHERE id = ?").bind(id).run();
+        return reply({ ok: true });
+      }
+      return reply({ error: "method" }, 405);
+    }
     if (!allowed) return reply({ error: "origin" }, 403);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-    if (path !== "/applications") return reply({ error: "not_found" }, 404);
+    const campus = path === "/kampus/issues";
+    if (campus && !env.KAMPUS_QUEUE_KEY) return reply({ error: "disabled" }, 503);
+    if (!campus && path !== "/applications") return reply({ error: "not_found" }, 404);
     if (request.method !== "POST") return reply({ error: "method" }, 405);
     try {
       const ip = request.headers.get("CF-Connecting-IP");
       if (!ip) return reply({ error: "client_ip" }, 400);
-      const rate = await env.SUBMISSIONS.limit({ key: ip });
+      const rate = await env.SUBMISSIONS.limit({ key: campus ? "kampus/" + ip : ip });
       if (!rate.success) { headers.set("Retry-After", "60"); return reply({ error: "rate_limit" }, 429); }
-      const input = await readInput(request);
+      const body = await readInput(request);
+      const input = campus ? campusIssue(body) : application(body);
       const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
         method: "POST",
         body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: input.token, remoteip: ip }),
@@ -113,8 +146,14 @@ export default {
       });
       if (!verification.ok) return reply({ error: "verification_unavailable" }, 503);
       const check = await verification.json() as { success?: boolean; hostname?: string; action?: string };
-      if (!check.success || check.action !== "join" || !env.TURNSTILE_HOSTNAMES.split(",").includes(check.hostname || ""))
+      if (!check.success || check.action !== (campus ? "kampus" : "join") || !env.TURNSTILE_HOSTNAMES.split(",").includes(check.hostname || ""))
         return reply({ error: "verification" }, 400);
+      if ("title" in input) {
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO campus_issues (id, title, body) VALUES (?, ?, ?)")
+          .bind(id, input.title, input.body).run();
+        return reply({ id }, 202);
+      }
       const id = crypto.randomUUID();
       const now = Math.floor(Date.now() / 1000);
       const inserted = await env.DB.prepare(`INSERT INTO applications
@@ -125,7 +164,7 @@ export default {
       return reply({ ok: true }, 202);
     } catch (error) {
       if (error instanceof RequestError) return reply({ error: error.code }, error.status);
-      console.error(JSON.stringify({ event: "application_failed" }));
+      console.error(JSON.stringify({ event: campus ? "campus_issue_failed" : "application_failed" }));
       return reply({ error: "unavailable" }, 503);
     }
   },

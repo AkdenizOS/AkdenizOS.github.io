@@ -14,3 +14,10 @@ CREATE TABLE IF NOT EXISTS applications (
   CHECK ((mail_status = 'sent') = (mail_sent_at IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS applications_mail_due ON applications(mail_status, mail_next_at);
+
+CREATE TABLE IF NOT EXISTS campus_issues (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch())
+);

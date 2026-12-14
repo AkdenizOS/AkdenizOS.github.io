@@ -1,3 +1,4 @@
+import { setupContribution } from "./contribute.js";
 import { horn, setEffectEnabled, setGameVolume } from "./audio.js";
 import { createGame } from "./game.js";
 import { colors } from "./students.js";
@@ -138,8 +139,8 @@ export function setupCove(app) {
       el.src = "./assets/yelken.svg";
       el.alt = "";
       el.style.setProperty("--hue", hues[ship.id] + "deg");
-      el.style.setProperty("--sideways", [1, -1, 2, -2, 1, -1, 0][i]);
-      el.style.setProperty("--depth", [0, 1, 1, 0, 2, 2, 2][i]);
+      el.style.setProperty("--sideways", [1, -1, 2, -2][i % 4]);
+      el.style.setProperty("--depth", [1, 0, 2, -1, 3][Math.floor(i / 4)]);
       companions.set(ship, el);
       $("#sailingFleet").append(el);
     }
@@ -411,8 +412,8 @@ export function setupCove(app) {
     selected = undefined;
     boats = [{ id: me, ...spawn, ...activity() }];
     $("#coveOpen").classList.remove("live");
-    $("#coveOpen span").textContent = "Canlı lobi";
-    $("#coveOpen").setAttribute("aria-label", "Canlı lobi");
+    $("#coveOpen span").textContent = "Kampüse gir";
+    $("#coveOpen").setAttribute("aria-label", "Kampüse gir");
     $("#person").hidden = true;
     draw(true);
   }
@@ -470,7 +471,7 @@ export function setupCove(app) {
       const self = mine();
       const together = self.mode === "focus" && self.until > Date.now()
         ? boats.filter(b => b.mode === "focus" && b.until === self.until).length : 0;
-      const label = "Lobi · " + (together > 1 ? together + " kişi aynı turda" : boats.length + " kişi");
+      const label = "Kampüs · " + (together > 1 ? together + " kişi aynı turda" : boats.length + " kişi");
       $("#coveOpen span").textContent = label;
       $("#coveOpen").setAttribute("aria-label", label);
       draw(first);
@@ -659,6 +660,12 @@ export function setupCove(app) {
   }
   const keys = [...$("#controls").children].map(item => item.cloneNode(true));
   $("#shortcuts div").prepend(...keys);
+  setupContribution(() => {
+    clear();
+    game.resetInput();
+    water.focus();
+    return { ...game.position(), cameraYaw: game.cameraYaw() };
+  });
   $("#dockSettings").onclick = $("#campusSettings").onclick = () => {
     clear();
     game.resetInput();
