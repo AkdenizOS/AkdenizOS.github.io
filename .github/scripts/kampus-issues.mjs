@@ -1,4 +1,4 @@
-import { formatIssue } from "../../kampus/issue-format.js";
+import { cleanText, formatIssue } from "../../kampus/issue-format.js";
 import { createHash } from "node:crypto";
 
 const queue = "https://akdenizos.org/api/kampus/queue";
@@ -64,7 +64,7 @@ if (pending.length) {
         const text = formatIssue(body);
         const attachment = photo ? "[![Kampüs fotoğrafı](" + photo + ")](" + photo + ")\n\n" : "";
         issue = await request(issues, GH_TOKEN, "POST", {
-          title, body: text + "\n\n" + attachment + "---\n\nOyun içi misafir önerisi · " + marker
+          title: cleanText(title), body: text + "\n\n" + attachment + "---\n\nOyun içi misafir önerisi · " + marker
         });
       }
       if (!issue.body?.endsWith(marker) || (photo && !issue.body.includes(photo)))

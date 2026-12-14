@@ -40,7 +40,7 @@ Veriler kişiseldir; herkese açık dosyaya veya repoya aktarılmaz. CSV dışa 
 
 ## Kampüs önerileri
 
-`POST /api/kampus/issues` isteği `title`, oyun içi konumu içeren `body`, `kind` (bug, world veya feature) ve Turnstile `token` alanlarını alır. İsteğe bağlı `image` alanı Base64 kodlu JPEG taşır. Oyun fotoğrafı en fazla 2560 piksel ve 1.490.000 bayta indirir. D1 satırında Base64 ve öneri metni için yer ayrılır. En fazla 48 fotoğraf sırada tutulur. İzinli alan adı, IP hız sınırı ve `kampus` eylemi doğrulanır. Öneri D1 içinde `schema.sql` dosyasındaki `campus_issues` tablosuna yazılır. Yanıt 202 ve kayıt kimliğidir. Başvuru ve e-posta akışından ayrıdır.
+`POST /api/kampus/issues` isteği `title`, oyun içi konumu içeren `body`, `kind` (bug, world veya feature) ve Turnstile `token` alanlarını alır. İsteğe bağlı `image` alanı Base64 kodlu JPEG taşır. Oyun fotoğrafı en fazla 2560 piksel ve 1.490.000 bayta indirir. D1 satırında Base64 ve öneri metni için yer ayrılır. Kuyruk en fazla 120 kayıt alır. Bunların en fazla 48 tanesi fotoğraf içerebilir. Başlık, gövde ve görsel aynıysa bekleyen kaydın kimliği döner. Kapasite dolduğunda yeni istek 503 alır. İzinli alan adı, IP hız sınırı ve `kampus` eylemi doğrulanır. Öneri D1 içinde `schema.sql` dosyasındaki `campus_issues` tablosuna yazılır. Yanıt 202 ve kayıt kimliğidir. Başvuru ve e-posta akışından ayrıdır.
 
 Worker ve GitHub Actions aynı rastgele `KAMPUS_QUEUE_KEY` sırrını kullanır. Bu anahtar yalnızca `/api/kampus/queue` için Bearer erişimi verir. Worker’da tanımlıysa `GET /api/config` yanıtı `campusIssues: true` içerir. GitHub yetkisi yalnızca yayın işinin geçici tokenındadır.
 

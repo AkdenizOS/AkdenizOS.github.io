@@ -65,7 +65,7 @@ function boat(data) {
 }
 
 function cleanText(value) {
-  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  return typeof value === "string" ? value.slice(0, 512).replace(/\s+/g, " ").trim().slice(0, 120) : "";
 }
 
 function dismount(ship) {
@@ -135,7 +135,7 @@ export function harbor() {
         }
         members.set(key, { boat: requested, send });
         publish();
-        return;
+        return true;
       }
       const now = Date.now();
       const ship = member.boat;
@@ -229,6 +229,24 @@ export function acceptView(packet) {
   return { boats, me: packet.me };
 }
 
+// Each guest normally sends up to 12 moves per second. Leave room for bursts after a tab wakes.
+export function limitPackets(conn, deliver, rate = 24) {
+  let credit = rate * 2, last = performance.now(), closed = false;
+  conn.on("data", packet => {
+    if (closed) return;
+    const now = performance.now();
+    credit = Math.min(rate * 2, credit + (now - last) * rate / 1000);
+    last = now;
+    if (credit < 1) {
+      closed = true;
+      conn.close();
+      return;
+    }
+    credit--;
+    deliver(packet);
+  });
+}
+
 export function openFleet(code, events) {
   const address = "akdenizos-kampus-" + hues.length + "-" + code;
   let peer, upstream, harborState, timeout, retry;
@@ -318,8 +336,15 @@ export function openFleet(code, events) {
       const send = packet => {
         if (conn.open) conn.send(packet);
       };
-      conn.on("data", data => { if (peer === current) hub.receive(conn, data, send); });
-      conn.on("close", () => { if (peer === current) hub.remove(conn); });
+      const handshake = setTimeout(() => conn.close(), 16_000);
+      limitPackets(conn, data => {
+        if (peer !== current) return;
+        if (hub.receive(conn, data, send)) clearTimeout(handshake);
+      });
+      conn.on("close", () => {
+        clearTimeout(handshake);
+        if (peer === current) hub.remove(conn);
+      });
       conn.on("error", () => conn.close());
     });
     current.on("open", () => {
@@ -336,7 +361,8 @@ export function openFleet(code, events) {
         current.disconnect();
         transmit(events.hello());
       });
-      channel.on("data", data => { if (peer === current) deliver(data); });
+      // A hidden host forwards moves individually for the entire lobby.
+      limitPackets(channel, data => { if (peer === current) deliver(data); }, hues.length * 24);
       channel.on("close", () => { if (peer === current) lost(); });
       channel.on("error", () => { if (peer === current) lost(); });
     });

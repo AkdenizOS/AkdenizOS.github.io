@@ -1,4 +1,4 @@
-import { formatIssue } from "./issue-format.js";
+import { cleanText, formatIssue, validReference } from "./issue-format.js";
 import { nearestStop } from "./campus.js";
 import { number } from "./classrooms.js";
 
@@ -104,7 +104,7 @@ export function setupContribution(prepare) {
   let location, photo, widget, token, receipt, configuring = false, sending = false;
   function draft() {
     return {
-      kind: form.elements.kind.value, title: $("ideaTitle").value.trim(), description: $("ideaBody").value.trim(),
+      kind: form.elements.kind.value, title: cleanText($("ideaTitle").value).trim(), description: cleanText($("ideaBody").value).trim(),
       location,
       asset: $("ideaLink").value.trim(),
       photo: photo?.name
@@ -174,11 +174,7 @@ export function setupContribution(prepare) {
   };
   $("photoPreview").onerror = () => { selectPhoto(); message("Görsel açılamadı."); };
   function validLink(d) {
-    if (!d.asset) return true;
-    try {
-      const url = new URL(d.asset);
-      if (url.protocol === "https:" && !url.username && !url.password) return true;
-    } catch {}
+    if (!d.asset || validReference(d.asset)) return true;
     message("Geçerli bir HTTPS bağlantısı gir.");
     $("ideaLink").focus();
     return false;
@@ -243,6 +239,7 @@ export function setupContribution(prepare) {
       });
       const result = await response.json();
       if (response.status === 429) return message("Çok fazla deneme yaptın. Bir dakika sonra tekrar dene.");
+      if (response.status === 503 && result.error === "queue_full") return message("Öneri sırası dolu. Biraz sonra tekrar dene.");
       if (response.status === 503 && result.error === "photo_queue_full") return message("Fotoğraf sırası dolu. Lütfen daha sonra tekrar dene.");
       if (response.status !== 202 || !/^[a-f0-9-]{36}$/.test(result.id)) throw new Error();
       receipt = "kampus-" + result.id;
