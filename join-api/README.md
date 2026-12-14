@@ -37,3 +37,11 @@ Veriler kişiseldir; herkese açık dosyaya veya repoya aktarılmaz. CSV dışa 
 ## Yayın
 
 `npm run deploy -- --dry-run --secrets-file <path>` ile doğrula, ardından `npm run deploy -- --secrets-file <path>`. Üretim sırları repo dışında saklanır. Frontend `assets/js/join.js` dosyası API’yi formun action adresinden alır; test için farklı bir action yalnızca lokal DOM’da kullanılabilir. Gizlilik açıklaması `gizlilik.html` içindedir.
+
+## Kampüs önerileri
+
+`POST /api/kampus/issues` isteği `title`, oyun içi konumu içeren `body`, `kind` (bug, world veya feature) ve Turnstile `token` alanlarını alır. İzinli alan adı, IP hız sınırı ve `kampus` eylemi doğrulanır. Öneri D1 içinde `schema.sql` dosyasındaki `campus_issues` tablosuna yazılır. Yanıt 202 ve kayıt kimliğidir. Başvuru ve e-posta akışından ayrıdır.
+
+Worker ve GitHub Actions aynı rastgele `KAMPUS_QUEUE_KEY` sırrını kullanır. Bu anahtar yalnızca `/api/kampus/queue` için Bearer erişimi verir. Worker’da tanımlıysa `GET /api/config` yanıtı `campusIssues: true` içerir. GitHub yetkisi yalnızca yayın işinin geçici tokenındadır.
+
+`.github/workflows/kampus-issues.yml` on dakikada bir veya elle çalışır. Yayıncı GET ile sıradaki beş öneriyi alır. Son 100 bot issue’su içinde aynı kayıt kodu bulunmazsa `AkdenizOS/AkdenizOS.github.io` deposunda issue açar. Başarıdan sonra DELETE ile ilgili kaydı kuyruktan çıkarır. Gönderici adı, IP ve Turnstile tokenı tabloda tutulmaz. Oyuncunun yazdığı metin, bağlantı ve oyun konumu herkese açık olur.

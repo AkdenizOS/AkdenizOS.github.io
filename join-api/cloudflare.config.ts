@@ -16,6 +16,7 @@ export default defineConfig({
       TURNSTILE_HOSTNAMES: bindings.text("akdenizos.org,www.akdenizos.org,localhost,127.0.0.1"),
       TURNSTILE_SECRET_KEY: bindings.secret(),
       RESEND_API_KEY: bindings.secret(),
+      KAMPUS_QUEUE_KEY: bindings.secret(),
       EMAIL_FROM: bindings.text("AkdenizOS <merhaba@akdenizos.org>"),
     },
     triggers: [

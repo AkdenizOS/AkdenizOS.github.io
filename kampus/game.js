@@ -13,7 +13,7 @@ import {
   castDirection,
   nearestStop
 } from "./campus.js";
-import { students } from "./students.js";
+import { colors, students } from "./students.js";
 import { interior } from "./interior.js";
 import { aisleTilt, seats, standingPoint } from "./faculty.js";
 import { boardingDistance, passengerSeats, spawn } from "./fleet.js";
@@ -189,12 +189,12 @@ export function createGame(events) {
     dialogue,
     lastMove = 0,
     lastPacket;
-  const guides = locals.map((g, i) => character(8 + i, { ...g, jump: 0, index: 0 }));
+  const guides = locals.map((g, i) => character(colors.length + i, { ...g, jump: 0, index: 0 }));
   const studentsOnFoot = [
     { room: 0, x: 4.5, from: -18, to: 6, radius: 0.86, speed: 1.43, distance: 28 },
     { room: 0, x: -2.45, from: -18, to: 7, radius: 0.68, speed: 1.28, distance: 17 },
     ...[14, 34, 51].map(distance => ({ room: 1, x: 0, from: -26, to: 0, radius: 1.42, speed: 1.35, distance }))
-  ].map((route, i) => character(11 + i % 3, {
+  ].map((route, i) => character(colors.length + locals.length + i % 3, {
     x: route.x, z: route.from, jump: 0, room: route.room, route, distance: route.distance
   }));
   function resetInput() {
@@ -945,7 +945,7 @@ export function createGame(events) {
         }
         const d = hypot(player.x - p.x, player.z - p.z);
         if (p.lines)
-          p.yaw = turn(p.yaw, d < 5 ? atan2(player.x - p.x, player.z - p.z) : locals[p.id - 8].yaw, dt * 5);
+          p.yaw = turn(p.yaw, d < 5 ? atan2(player.x - p.x, player.z - p.z) : locals[p.id - colors.length].yaw, dt * 5);
         if (d < distance) {
           near = p;
           distance = d;
@@ -1075,6 +1075,7 @@ export function createGame(events) {
     travel,
     enter,
     position: () => player,
+    cameraYaw: () => angle + PI,
     resetInput,
     locationCourse
   };

@@ -488,9 +488,11 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pageshow", tick);
 
+$(".scene").hidden = location.hash !== "#sayac" && !inviteCode(location.hash);
 render();
 readInvite();
-if (!$("#room").open && (location.hash === "#lobi" || (!location.hash && !inProgress()))) cove.show();
+if ($(".scene").hidden) cove.show();
+$("#launch").hidden = true;
 if (!persistent) toast("Tarayıcı kaydı kapalı. Sekmeyi açık tut.");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {
   toast("Çevrimdışı kullanım etkinleştirilemedi.");

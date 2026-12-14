@@ -1,7 +1,9 @@
 import { sign } from "./campus-models.js";
 import { chassis, controls, rigs } from "./vehicles.js";
 import { clamp, multiply, pose } from "./world.js";
-export const colors = [0xe93736, 0x008d94, 0xffb017, 0x6055d4, 0x49a64a, 0xc94b95, 0x2674e5, 0xf86b2f];
+export const colors = [0xe93736, 0x008d94, 0xffb017, 0x6055d4, 0x49a64a, 0xc94b95, 0x2674e5, 0xf86b2f,
+  0x0fbaa2, 0xad65e3, 0x8bab1d, 0xcb335d, 0x328fcb, 0xbc6d30, 0x354991, 0xe385ac,
+  0x45795e, 0x9764a4, 0xd39a46, 0x61778e];
 
 const { PI, cos, sin, acos, atan2, hypot } = Math;
 const ink = 0x172239,
@@ -197,8 +199,14 @@ function backpack(m, tint, fabric) {
   m.box(canvas, 0.166, 0.326, -0.155, 0.043, 0.016, 0.044);
 }
 
-function outfit(r, id) {
-  const tint = colors[id] ?? guides[id - 8];
+// Player colours are unique, while body types repeat. NPCs have dedicated outfits.
+function bodyType(slot) {
+  return slot < colors.length ? slot % skinTones.length : skinTones.length + slot - colors.length;
+}
+
+function outfit(r, slot) {
+  const id = bodyType(slot);
+  const tint = colors[slot] ?? guides[slot - colors.length];
   const commuter = id >= 11;
   const shorts = id === 11;
   const skin = skinTones[id % 8],
@@ -500,7 +508,7 @@ export function students(r) {
       landing = seat ? 0 : p.landing;
     const stride = sin(step) * run;
     const hipHeight = seat ? 0.65 : 0.934 - 0.023 * run - 0.092 * stride * stride - 0.105 * landing;
-    const scale = heights[id] / 1.778;
+    const scale = heights[bodyType(id)] / 1.778;
     const hip = pose(x, y + jump + hipHeight * scale, z, yaw, 0, 0, scale);
     const chest = multiply(
       hip,

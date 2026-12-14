@@ -1,6 +1,12 @@
 import { MINUTE } from "./timer.js";
 
-export const hues = [0, 176, 37, 228, 101, 278, 203, 321];
+export const hues = [0, 176, 37, 228, 101, 278, 203, 321, 162, 264, 73, 344, 196, 26, 238, 334, 139, 292, 48, 211];
+// Centres are over two clearance radii apart, so one player can block at most one slot.
+const slots = [
+  [-1.54,9.54], [1.54,9.54], [-1.48,12.45], [1.48,12.45], [-3.88,6.5], [3.88,6.5], [0,4.8], [0,15.25],
+  [-4.2,9.54], [4.2,9.54], [-4.2,12.45], [4.2,12.45], [-2.7,15.25], [2.7,15.25], [-6.9,9.54], [6.9,9.54],
+  [-6.9,12.45], [6.9,12.45], [-5.4,15.25], [5.4,15.25]
+];
 export const spawn = { x: 0, z: 12, yaw: 3.14, jump: 0, rod: 0, room: 0, vehicle: 0, braking: false };
 export const passengerSeats = [0, 0, 1, 3];
 export const boardingDistance = 3.6;
@@ -21,6 +27,17 @@ function position({ x, z, yaw, jump, rod, room=0, vehicle=0, braking=false }) {
       (room ? rod!==0 || Math.abs(x)>8 || z < (room===1?-29:-8) || z>8 : Math.abs(x)>1500 || Math.abs(z)>1600) ||
       Math.abs(yaw)>6.29 || jump<0 || jump>2 || ![0,1,2,3].includes(rod)) return;
   return { x, z, yaw, jump, rod, room, vehicle, braking };
+}
+
+// Each browser packs its own position. The lobby binds the row to the sender.
+export function packMove({ x, z, yaw, jump, rod, room, vehicle, braking }) {
+  return [x, z, yaw, jump, rod, room, vehicle, braking];
+}
+
+export function readMove(row) {
+  if (!Array.isArray(row) || row.length !== 8) return;
+  const [x, z, yaw, jump, rod, room, vehicle, braking] = row;
+  return position({ x, z, yaw, jump, rod, room, vehicle, braking });
 }
 
 export function playerName(value) {
@@ -61,6 +78,20 @@ function dismount(ship) {
 // The first tab owns the roster. A connection only controls its assigned boat.
 export function harbor() {
   const members = new Map();
+  const moves = new Map();
+  let flushTimer;
+
+  function clearMoves() {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+    moves.clear();
+  }
+
+  function flush() {
+    const batch = Array.from(moves);
+    clearMoves();
+    broadcast({ type: "moves", batch });
+  }
 
   function release(driver) {
     let occupied = false;
@@ -77,11 +108,14 @@ export function harbor() {
   }
 
   function publish() {
+    // A roster snapshot already includes all positions, including seat changes.
+    clearMoves();
     const boats = Array.from(members.values(), m => m.boat);
     for (const m of members.values()) m.send({ type: "view", me: m.boat.id, boats });
   }
 
   return {
+    close: clearMoves,
     receive(key, data, send) {
       if (!data || typeof data !== "object") return;
       const member = members.get(key);
@@ -96,8 +130,7 @@ export function harbor() {
         while (busy.has(requested.id)) requested.id = (requested.id + 1) % hues.length;
         const taken = Array.from(members.values(), m => m.boat);
         if (!requested.room && taken.some(b => !b.room && Math.hypot(requested.x - b.x, requested.z - b.z) < 1.3)) {
-          const slots = [[-1.54,9.54],[1.54,9.54],[-1.48,12.45],[1.48,12.45],[-3.88,6.5],[3.88,6.5],[0,4.8],[0,15.25]];
-          const [x,z] = slots.find(([x,z])=>taken.every(b=>b.room || Math.hypot(x-b.x,z-b.z)>1.28));
+          const [x,z] = slots.find(([x,z]) => taken.every(b => b.room || Math.hypot(x-b.x,z-b.z) > 1.28));
           Object.assign(requested, {x, z, yaw: Math.atan2(-x,12-z)});
         }
         members.set(key, { boat: requested, send });
@@ -134,9 +167,9 @@ export function harbor() {
       } else if (data.type === "unboard") {
         if (!ship.passenger) return;
         dismount(ship);
-      } else if (data.type === "move") {
+      } else if (Array.isArray(data)) {
         if (ship.passenger) return;
-        const coords = position(data);
+        const coords = readMove(data);
         if (!coords) return;
         const changed = coords.vehicle !== ship.vehicle;
         const elapsed = now - member.lastMove;
@@ -152,7 +185,10 @@ export function harbor() {
         if (passengerSeats[ship.vehicle]) {
           for (const { boat } of members.values()) if (boat.driver === ship.id) Object.assign(boat, coords);
         }
-        broadcast({ type: "move", id: ship.id, ...coords });
+        moves.set(ship.id, data);
+        // Background tabs throttle timers. Keep small groups and hidden hosts immediate.
+        if (members.size <= 3 || globalThis.document?.hidden) flush();
+        else flushTimer ??= setTimeout(flush, 32);
         return;
       } else if (data.type === "status") {
         const info = activity(data);
@@ -194,7 +230,7 @@ export function acceptView(packet) {
 }
 
 export function openFleet(code, events) {
-  const address = "akdenizos-kampus-" + code;
+  const address = "akdenizos-kampus-" + hues.length + "-" + code;
   let peer, upstream, harborState, timeout, retry;
   let stopped = false;
   let ready = false;
@@ -203,6 +239,7 @@ export function openFleet(code, events) {
   function cleanup() {
     clearTimeout(timeout);
     clearTimeout(retry);
+    harborState?.close();
     const active = peer;
     peer = upstream = harborState = null;
     active?.destroy();
@@ -237,9 +274,13 @@ export function openFleet(code, events) {
       ready = true;
       retries = 0;
       events.view(scene);
-    } else if (packet.type === "move" && validId(packet.id)) {
-      const coords = position(packet);
-      if (coords) events.move(packet.id, coords);
+    } else if (packet.type === "moves") {
+      if (!Array.isArray(packet.batch) || packet.batch.length > hues.length) return;
+      for (const entry of packet.batch) {
+        if (!Array.isArray(entry) || !validId(entry[0])) continue;
+        const coords = readMove(entry[1]);
+        if (coords) events.move(entry[0], coords);
+      }
     } else if (packet.type === "horn" && validId(packet.id)) {
       events.horn(packet.id);
     } else if (packet.type === "denied") {
@@ -251,8 +292,9 @@ export function openFleet(code, events) {
   }
 
   function transmit(data) {
-    if (harborState) harborState.receive("host", data, deliver);
-    else if (upstream?.open) upstream.send(data);
+    const packet = data.type === "move" ? packMove(data) : data;
+    if (harborState) harborState.receive("host", packet, deliver);
+    else if (upstream?.open) upstream.send(packet);
   }
 
   function connect(candidate) {
