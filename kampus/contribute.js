@@ -1,3 +1,4 @@
+import { cleanText, formatIssue, validReference } from "./issue-format.js";
 import { nearestStop } from "./campus.js";
 import { number } from "./classrooms.js";
 
@@ -103,7 +104,7 @@ export function setupContribution(prepare) {
   let location, photo, widget, token, receipt, configuring = false, sending = false;
   function draft() {
     return {
-      kind: form.elements.kind.value, title: $("ideaTitle").value.trim(), description: $("ideaBody").value.trim(),
+      kind: form.elements.kind.value, title: cleanText($("ideaTitle").value).trim(), description: cleanText($("ideaBody").value).trim(),
       location,
       asset: $("ideaLink").value.trim(),
       photo: photo?.name
@@ -113,10 +114,9 @@ export function setupContribution(prepare) {
     const d = draft(), kind = kinds[d.kind];
     $("ideaTitle").placeholder = kind.title;
     $("ideaBody").placeholder = kind.question;
-    const direct = widget !== undefined;
-    $("ideaCheck").hidden = !direct;
-    $("sendIdea").disabled = sending || configuring || (direct && !token);
-    $("sendIdea").querySelector("span").textContent = direct || d.photo || configuring ? "Öneriyi gönder" : "GitHub’da devam et";
+    $("ideaCheck").hidden = widget === undefined;
+    $("sendIdea").disabled = sending || !token || widget === undefined;
+    $("githubPhoto").hidden = !photo;
   }
   async function configure() {
     if (configuring || widget !== undefined || !["akdenizos.org","www.akdenizos.org"].includes(window.location.hostname)) return;
@@ -174,11 +174,7 @@ export function setupContribution(prepare) {
   };
   $("photoPreview").onerror = () => { selectPhoto(); message("Görsel açılamadı."); };
   function validLink(d) {
-    if (!d.asset) return true;
-    try {
-      const url = new URL(d.asset);
-      if (url.protocol === "https:" && !url.username && !url.password) return true;
-    } catch {}
+    if (!d.asset || validReference(d.asset)) return true;
     message("Geçerli bir HTTPS bağlantısı gir.");
     $("ideaLink").focus();
     return false;
@@ -219,17 +215,14 @@ export function setupContribution(prepare) {
     if (!validLink(d)) return;
     const title = "[Kampüs · " + kinds[d.kind].name + "] " + d.title;
     const body = issueBody(d);
-    const url = issues + "new?" + new URLSearchParams({ title, body });
-    if (widget === undefined) {
-      if (d.photo) {
-        message("Fotoğraf gönderimi için kampüse bağlanıp tekrar dene.");
-        return configure();
-      }
+    if (sending) return;
+    if (event.submitter === $("githubIdea")) {
+      const url = issues + "new?" + new URLSearchParams({ title, body: formatIssue(body) });
       window.open(url, "_blank", "noopener,noreferrer");
-      message("GitHub taslağı açıldı.");
+      message("GitHub taslağı açıldı. Göndermek için GitHub’da onayla.");
       return;
     }
-    if (!token || sending) return;
+    if (!token || widget === undefined) return;
     sending = true;
     form.inert = true;
     $("sendIdea").disabled = true;
@@ -246,6 +239,7 @@ export function setupContribution(prepare) {
       });
       const result = await response.json();
       if (response.status === 429) return message("Çok fazla deneme yaptın. Bir dakika sonra tekrar dene.");
+      if (response.status === 503 && result.error === "queue_full") return message("Öneri sırası dolu. Biraz sonra tekrar dene.");
       if (response.status === 503 && result.error === "photo_queue_full") return message("Fotoğraf sırası dolu. Lütfen daha sonra tekrar dene.");
       if (response.status !== 202 || !/^[a-f0-9-]{36}$/.test(result.id)) throw new Error();
       receipt = "kampus-" + result.id;

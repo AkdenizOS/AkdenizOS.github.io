@@ -13,6 +13,7 @@ class RequestError extends Error {
 async function readInput(request: Request, limit: number) {
   if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json")
     throw new RequestError(415, "content_type");
+  if (Number(request.headers.get("Content-Length")) > limit) throw new RequestError(413, "too_large");
   const reader = request.body?.getReader();
   if (!reader) throw new RequestError(400, "invalid_input");
   const chunks: Uint8Array[] = [];
@@ -177,11 +178,18 @@ export default {
         return reply({ error: "verification" }, 400);
       if ("title" in input) {
         const id = crypto.randomUUID();
-        // Limit temporary photo storage to 48 rows, leaving room for text and applications.
+        // Enforce both quotas and deduplicate pending retries in the same atomic statement.
         const insert = await env.DB.prepare(`INSERT INTO campus_issues (id, title, body, image)
-          SELECT ?1, ?2, ?3, ?4 WHERE ?4 IS NULL OR (SELECT COUNT(*) FROM campus_issues WHERE image IS NOT NULL) < 48`)
+          SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM campus_issues) < 120
+          AND (?4 IS NULL OR (SELECT COUNT(*) FROM campus_issues WHERE image IS NOT NULL) < 48)
+          AND NOT EXISTS (SELECT 1 FROM campus_issues WHERE title = ?2 AND body = ?3 AND image IS ?4)`)
           .bind(id, input.title, input.body, input.image).run();
-        if (!insert.meta.changes) return reply({ error: "photo_queue_full" }, 503);
+        if (!insert.meta.changes) {
+          const existing = await env.DB.prepare("SELECT id FROM campus_issues WHERE title = ? AND body = ? AND image IS ?")
+            .bind(input.title, input.body, input.image).first<string>("id");
+          if (existing) return reply({ id: existing }, 202);
+          return reply({ error: "queue_full" }, 503);
+        }
         return reply({ id }, 202);
       }
       const id = crypto.randomUUID();

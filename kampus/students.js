@@ -11,7 +11,12 @@ const ink = 0x172239,
   brass = 0xf8b24e;
 const skinTones = [0xe2a072, 0xf3b982, 0xaf6446, 0xe69b69, 0x945338, 0xffc699, 0xd68853, 0xc5875f];
 const hairTones = [0x412a2d, 0x532f23, 0x272231, 0x22212c, 0x251929, 0x9e4727, 0x392128, 0x2f2128];
-const guides = [0xe58c2d, 0x16826e, 0xcc4b63, 0x20212c, 0xf3e5cb, 0x262934];
+// NPCs share a fixed set of [body type, clothing colour] pairs.
+export const npcOutfits = [
+  [8, 0xe58c2d], [9, 0x16826e], [10, 0xcc4b63],
+  [11, 0x20212c], [12, 0xf3e5cb], [13, 0x262934],
+  [2, 0x6879bd], [5, 0x34979a], [6, 0x9f4f35]
+];
 const heights = [1.8, 1.73, 1.76, 1.81, 1.78, 1.72, 1.82, 1.75, 1.79, 1.83, 1.74, 1.78, 1.82, 1.73];
 
 function face(m, id, skin, hair, tint) {
@@ -199,14 +204,9 @@ function backpack(m, tint, fabric) {
   m.box(canvas, 0.166, 0.326, -0.155, 0.043, 0.016, 0.044);
 }
 
-// Player colours are unique, while body types repeat. NPCs have dedicated outfits.
-function bodyType(slot) {
-  return slot < colors.length ? slot % skinTones.length : skinTones.length + slot - colors.length;
-}
-
 function outfit(r, slot) {
-  const id = bodyType(slot);
-  const tint = colors[slot] ?? guides[slot - colors.length];
+  const [id, tint] = npcOutfits[slot - colors.length] ?? [slot % skinTones.length, colors[slot]];
+  const scale = heights[id] / 1.778;
   const commuter = id >= 11;
   const shorts = id === 11;
   const skin = skinTones[id % 8],
@@ -345,7 +345,7 @@ function outfit(r, slot) {
     m.box(ink, 0, -0.054, -0.073, 0.11, 0.028, 0.022);
     for (let j = 0; j < 3; j++) m.box(shorts ? 0x808498 : ink, 0, 0.013 - j * 0.005, 0.045 + j * 0.019, 0.077, 0.009, 0.009);
   });
-  return { torso, head, upperArm, forearm, thigh, shin, shoe };
+  return { torso, head, upperArm, forearm, thigh, shin, shoe, scale, commuter };
 }
 
 function fishingGear(r) {
@@ -501,14 +501,13 @@ export function students(r) {
       drive ??= rider(r);
       return drive(p, outfits.get(id), t);
     }
-    const { torso, head, upperArm, forearm, thigh, shin, shoe } = outfits.get(id);
+    const { torso, head, upperArm, forearm, thigh, shin, shoe, scale, commuter } = outfits.get(id);
     const lift = clamp(jump * 3, 0, 1);
     const run = seat ? 0 : p.run * (1 - lift),
       sprint = run * p.sprint,
       landing = seat ? 0 : p.landing;
     const stride = sin(step) * run;
     const hipHeight = seat ? 0.65 : 0.934 - 0.023 * run - 0.092 * stride * stride - 0.105 * landing;
-    const scale = heights[bodyType(id)] / 1.778;
     const hip = pose(x, y + jump + hipHeight * scale, z, yaw, 0, 0, scale);
     const chest = multiply(
       hip,
@@ -517,7 +516,7 @@ export function students(r) {
         0.004 * sin(t * 2.51 + id),
         seat ? 0.074 : 0,
         (0.105 + 0.055 * sprint) * stride,
-        (p.route ? 0.13 : 0) + run * 0.09 + sprint * 0.14 + 0.16 * landing + (study ? 0.08 : 0),
+        (commuter ? 0.13 : 0) + run * 0.09 + sprint * 0.14 + 0.16 * landing + (study ? 0.08 : 0),
         0.04 * cos(step) * run
       )
     );
@@ -539,7 +538,7 @@ export function students(r) {
       const waving = wave && d === 1;
       const rodHand = fishing && d === -1;
       const holding = study || seat?.table || rodHand;
-      if (p.route) {
+      if (commuter) {
         const shoulder = multiply(chest, pose(d * 0.211, 0.466, 0, 0, -0.22, d * 0.08));
         upperArm(shoulder);
         forearm(multiply(shoulder, pose(0, -0.293, 0, 0, -2.54, -d * 0.28)));

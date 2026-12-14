@@ -44,6 +44,13 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal(result.status, 202);
   const { id } = await result.json();
   assert.match(id,/^[0-9a-f-]{36}$/);
+  assert.deepEqual(await (await submit(report)).json(), {id});
+  const allowed = env.SUBMISSIONS.limit;
+  env.SUBMISSIONS.limit = async () => ({success:false});
+  const throttled = await submit(report);
+  assert.equal(throttled.status,429);
+  assert.equal(throttled.headers.get("Retry-After"),"60");
+  env.SUBMISSIONS.limit = allowed;
   assert.equal((await queue("invalid")).status,401);
   assert.equal((await queue("invalid",id)).status,401);
   assert.deepEqual(await (await queue("test-only")).json(), [{id,hasImage:0,title:report.title,body:report.body.replace("@","＠").replace("![","! [")}]);
@@ -61,11 +68,22 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal((await (await getPhoto()).json()).image.length,large.length);
   await queue("test-only",photoId);
   assert.equal((await getPhoto()).status,404);
+  await db.prepare(`WITH RECURSIVE nums(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM nums WHERE n<119)
+    INSERT INTO campus_issues (id,title,body,image) SELECT n, 'sample','test', CASE WHEN n<=48 THEN 'photo' END FROM nums`).run();
+  assert.equal((await submit({...report,image:jpeg})).status,503);
+  const last = await submit(report);
+  assert.equal(last.status,202);
+  const duplicate = await submit(report);
+  assert.deepEqual(await duplicate.json(),await last.json());
+  const full = await submit({...report,title:"[Kampüs · Harita] Kampüs"});
+  assert.equal(full.status,503);
+  assert.deepEqual(await full.json(),{error:"queue_full"});
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM campus_issues").first()).n,120);
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM applications").first()).n,0);
 });
 
 test("publishing retries acknowledge the same GitHub issue without creating another", async t => {
-  const report = { id:"sample", title:"Olbia", body:"first\nsecond" };
+  const report = { id:"sample", title:"Olbia", body:"### Harita\n\nOlbia @example\n/assign\n![foto](https://example.org)\n\n### Oyun içi konum (metre)\n```json\n{\"place\":\"Olbia\",\"z\":12}\n```" };
   const published = [];
   t.mock.method(globalThis,"fetch", async (url, init) => {
     if (url.includes("/queue")) {
@@ -81,7 +99,9 @@ test("publishing retries acknowledge the same GitHub issue without creating anot
   await import("../../.github/scripts/kampus-issues.mjs?attempt=1");
   await import("../../.github/scripts/kampus-issues.mjs?attempt=2");
   assert.equal(published.length,1);
-  assert.match(published[0].body,/    first\n    second/);
+  assert.match(published[0].body,/^### Harita\n\nOlbia ＠example/);
+  assert.doesNotMatch(published[0].body,/^\/assign|!\[foto\]|^    ###/m);
+  assert.match(published[0].body,/<details>[\s\S]*```json[\s\S]*"z": 12[\s\S]*<\/details>/);
   assert.ok(published[0].body.endsWith("kampus-sample"));
 });
 
