@@ -66,6 +66,33 @@ export function agentPrompt(agent, draft, receipt) {
   ].join("\n\n");
 }
 
+async function encodePhoto(image) {
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  let scale = Math.min(1, 2560 / Math.max(image.naturalWidth, image.naturalHeight));
+  for (const quality of [.92, .84, .75, .72, .7, .65]) {
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const jpeg = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!jpeg) break;
+    // Leave space in the D1 row for the report alongside the Base64 image.
+    if (jpeg.size <= 1_490_000) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(jpeg);
+      });
+    }
+    if (quality <= .75) scale *= .75;
+  }
+  throw new Error("photo");
+}
+
 export function setupContribution(prepare) {
   const $ = id => document.getElementById(id);
   const dialog = $("contribution"), form = $("idea");
@@ -86,17 +113,15 @@ export function setupContribution(prepare) {
     const d = draft(), kind = kinds[d.kind];
     $("ideaTitle").placeholder = kind.title;
     $("ideaBody").placeholder = kind.question;
-    $("photoNotice").hidden = !d.photo && !d.asset;
-    const direct = widget !== undefined && !d.photo;
+    const direct = widget !== undefined;
     $("ideaCheck").hidden = !direct;
-    $("sendIdea").disabled = sending || (direct && !token);
-    $("sendIdea").querySelector("span").textContent = direct ? "Öneriyi gönder" : "GitHub’da devam et";
-    $("ideaNotice").textContent = (d.photo ? "Fotoğrafı GitHub’a yapıştır. Hesapsız göndermek için fotoğraf yerine bağlantı ekle. "
-      : direct ? "GitHub hesabı gerekmez. " : "GitHub’da onayla. ") + "Önerin ve oyun içi konumun herkese açık olur.";
+    $("sendIdea").disabled = sending || configuring || (direct && !token);
+    $("sendIdea").querySelector("span").textContent = direct || d.photo || configuring ? "Öneriyi gönder" : "GitHub’da devam et";
   }
   async function configure() {
     if (configuring || widget !== undefined || !["akdenizos.org","www.akdenizos.org"].includes(window.location.hostname)) return;
     configuring = true;
+    update();
     try {
       const config = await (await fetch("/api/config")).json();
       if (!config.campusIssues) return;
@@ -116,7 +141,7 @@ export function setupContribution(prepare) {
       });
       update();
     } catch { /* The GitHub form also works without the submission service. */ }
-    finally { configuring = false; }
+    finally { configuring = false; update(); }
   }
   $("contribute").onclick = $("dockContribute").onclick = () => {
     const snapshot = gameLocation(prepare());
@@ -132,7 +157,7 @@ export function setupContribution(prepare) {
   function selectPhoto(file) {
     if (photo) URL.revokeObjectURL($("photoPreview").src);
     photo = file;
-    $("photoPreview").hidden = $("copyPhoto").hidden = $("removePhoto").hidden = !photo;
+    $("photoPreview").hidden = $("removePhoto").hidden = !photo;
     if (file) $("photoPreview").src = URL.createObjectURL(file);
     else $("photoPreview").removeAttribute("src");
     update();
@@ -148,19 +173,6 @@ export function setupContribution(prepare) {
     selectPhoto(file);
   };
   $("photoPreview").onerror = () => { selectPhoto(); message("Görsel açılamadı."); };
-  $("copyPhoto").onclick = async () => {
-    try {
-      const img = $("photoPreview");
-      const canvas = document.createElement("canvas");
-      const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
-      canvas.width = img.naturalWidth * scale;
-      canvas.height = img.naturalHeight * scale;
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      const png = new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-      message("Fotoğraf kopyalandı. GitHub açıklamasına veya asistanına yapıştır.");
-    } catch { message("Fotoğraf kopyalanamadı. GitHub’da dosyayı doğrudan ekleyebilirsin."); }
-  };
   function validLink(d) {
     if (!d.asset) return true;
     try {
@@ -181,7 +193,7 @@ export function setupContribution(prepare) {
     try {
       await navigator.clipboard.writeText(text);
       manual.hidden = true;
-      message(agent + " promptu kopyalandı." + (d.photo ? " Fotoğrafı ayrıca ekle." : ""));
+      message(agent + " promptu kopyalandı." + (d.photo && !receipt ? " Fotoğrafı ayrıca ekle." : ""));
     } catch {
       manual.hidden = false;
       manual.value = text;
@@ -208,7 +220,11 @@ export function setupContribution(prepare) {
     const title = "[Kampüs · " + kinds[d.kind].name + "] " + d.title;
     const body = issueBody(d);
     const url = issues + "new?" + new URLSearchParams({ title, body });
-    if (widget === undefined || d.photo) {
+    if (widget === undefined) {
+      if (d.photo) {
+        message("Fotoğraf gönderimi için kampüse bağlanıp tekrar dene.");
+        return configure();
+      }
       window.open(url, "_blank", "noopener,noreferrer");
       message("GitHub taslağı açıldı.");
       return;
@@ -219,12 +235,18 @@ export function setupContribution(prepare) {
     $("sendIdea").disabled = true;
     message("Gönderiliyor…");
     try {
+      let image;
+      if (d.photo) {
+        try { image = await encodePhoto($("photoPreview")); }
+        catch { return message("Görsel hazırlanamadı. Başka bir fotoğraf seç."); }
+      }
       const response = await fetch("/api/kampus/issues", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, body, token, kind: d.kind })
+        body: JSON.stringify({ title, body, token, kind: d.kind, image })
       });
       const result = await response.json();
       if (response.status === 429) return message("Çok fazla deneme yaptın. Bir dakika sonra tekrar dene.");
+      if (response.status === 503 && result.error === "photo_queue_full") return message("Fotoğraf sırası dolu. Lütfen daha sonra tekrar dene.");
       if (response.status !== 202 || !/^[a-f0-9-]{36}$/.test(result.id)) throw new Error();
       receipt = "kampus-" + result.id;
       form.hidden = true;

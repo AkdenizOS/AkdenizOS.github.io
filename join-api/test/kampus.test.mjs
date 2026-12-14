@@ -1,8 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
 import handler from "../src/index";
+
+// Two pixels per side, encoded by the browser canvas.
+const jpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJVAA//Z";
 
 test("guest submissions require verification and are only consumed by the publisher", async t => {
   const mf = new Miniflare({ workers: [{ config: { name: "test", compatibilityDate: "2026-11-16", env: {DB: {type: "d1", name: "test"}}, manifest: { mainModule: "index.js", modules: {"index.js": {type: "esm", contents: "export default {fetch(){return new Response('ok')}}"}}} } }] });
@@ -34,15 +38,29 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal((await submit({...report, body:"no position"})).status, 400);
   assert.equal((await submit(report)).status, 400);
   action = "kampus";
+  assert.equal((await submit({...report, image:"not-an-image"})).status,400);
+  assert.equal((await submit({...report, image:"A".repeat(2000000)})).status,413);
   const result = await submit({...report, email:"ignore", labels:["admin"], repo:"other"});
   assert.equal(result.status, 202);
   const { id } = await result.json();
   assert.match(id,/^[0-9a-f-]{36}$/);
   assert.equal((await queue("invalid")).status,401);
   assert.equal((await queue("invalid",id)).status,401);
-  assert.deepEqual(await (await queue("test-only")).json(), [{id,title:report.title,body:report.body.replace("@","＠").replace("![","! [")}]);
+  assert.deepEqual(await (await queue("test-only")).json(), [{id,hasImage:0,title:report.title,body:report.body.replace("@","＠").replace("![","! [")}]);
   assert.equal((await queue("test-only",id)).status,200);
   assert.deepEqual(await (await queue("test-only")).json(), []);
+  const sample = Buffer.from(jpeg, "base64");
+  const large = Buffer.concat([sample.subarray(0,-2), Buffer.alloc(1490000 - sample.length), sample.subarray(-2)]).toString("base64");
+  const withPhoto = await submit({...report,image:large});
+  assert.equal(withPhoto.status,202);
+  const photoId = (await withPhoto.json()).id;
+  const getPhoto = () => handler.fetch(new Request(origin + "/api/kampus/queue?id=" + photoId, {
+    headers: { Authorization: "Bearer test-only" }
+  }),env,{});
+  assert.equal((await (await queue("test-only")).json())[0].hasImage,1);
+  assert.equal((await (await getPhoto()).json()).image.length,large.length);
+  await queue("test-only",photoId);
+  assert.equal((await getPhoto()).status,404);
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM applications").first()).n,0);
 });
 
@@ -57,7 +75,7 @@ test("publishing retries acknowledge the same GitHub issue without creating anot
     }
     if (init.method === "GET") return Response.json(published);
     published.push(JSON.parse(init.body));
-    return Response.json({number:1});
+    return Response.json(published[0]);
   });
   process.env.GH_TOKEN = process.env.KAMPUS_QUEUE_KEY = "test-only";
   await import("../../.github/scripts/kampus-issues.mjs?attempt=1");
@@ -65,4 +83,46 @@ test("publishing retries acknowledge the same GitHub issue without creating anot
   assert.equal(published.length,1);
   assert.match(published[0].body,/    first\n    second/);
   assert.ok(published[0].body.endsWith("kampus-sample"));
+});
+
+test("a verified release photo is reused on retry and only acknowledged with its issue", async t => {
+  const report = { id:"snapshot", title:"Olbia", body:"guest", hasImage:1 };
+  const assets = [], published = [];
+  let acknowledged = 0, uploads = 0;
+  const bytes = Buffer.from(jpeg, "base64");
+  const digest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.includes("/queue")) {
+      if (init.method === "DELETE") { acknowledged++; return Response.json({ok:true}); }
+      return Response.json(url.endsWith("?id=snapshot") ? {image:jpeg} : [report]);
+    }
+    if (url.includes("releases/tags/")) return assets.length ? Response.json({id:17,assets}) : new Response(null,{status:404});
+    if (url.endsWith("/releases")) return Response.json({id:17,assets});
+    if (url.startsWith("https://uploads.github.com/")) {
+      uploads++;
+      assert.deepEqual(init.body,bytes);
+      assert.equal(init.headers["Content-Type"],"image/jpeg");
+      assets.push({name:"snapshot.jpg",state:"uploaded",size:bytes.length,digest:"invalid"});
+      return Response.json(assets[0]);
+    }
+    if (init.method === "GET") return Response.json(published);
+    published.push(JSON.parse(init.body));
+    return Response.json(published[0]);
+  });
+  process.env.GH_TOKEN = process.env.KAMPUS_QUEUE_KEY = "test-only";
+  const code = process.exitCode;
+  try {
+    await import("../../.github/scripts/kampus-issues.mjs?photo=failed");
+    assert.equal(process.exitCode,1);
+    assert.equal(acknowledged,0);
+    assert.equal(published.length,0);
+    process.exitCode = code;
+    assets[0].digest = digest;
+    await import("../../.github/scripts/kampus-issues.mjs?photo=ok");
+    await import("../../.github/scripts/kampus-issues.mjs?photo=retry");
+    assert.equal(uploads,1);
+    assert.equal(published.length,1);
+    assert.match(published[0].body,/!\[Kampüs fotoğrafı\]\(https:\/\/github.com\/AkdenizOS\/AkdenizOS.github.io\/releases\/download\/kampus-gorselleri-1\/snapshot.jpg\)/);
+    assert.equal(acknowledged,2);
+  } finally { process.exitCode = code; }
 });

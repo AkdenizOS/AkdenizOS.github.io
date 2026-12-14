@@ -10,7 +10,7 @@ class RequestError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
 
-async function readInput(request: Request) {
+async function readInput(request: Request, limit: number) {
   if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json")
     throw new RequestError(415, "content_type");
   const reader = request.body?.getReader();
@@ -22,7 +22,7 @@ async function readInput(request: Request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 8192) { await reader.cancel(); throw new RequestError(413, "too_large"); }
+      if (size > limit) { await reader.cancel(); throw new RequestError(413, "too_large"); }
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
@@ -53,8 +53,30 @@ function application(body: Record<string, unknown>) {
   return { name, email, phone: phone || null, work, token };
 }
 
+// Only bounded, baseline JPEGs produced by the photo picker enter the public queue.
+function validImage(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 1_986_668 || value.length % 4 !== 0) return false;
+  let jpeg: string;
+  try { jpeg = atob(value); } catch { return false; }
+  const word = (i: number) => jpeg.charCodeAt(i) * 256 + jpeg.charCodeAt(i + 1);
+  if (word(0) !== 0xffd8 || word(jpeg.length - 2) !== 0xffd9) return false;
+  let frame = false;
+  for (let i = 2; i < jpeg.length - 4;) {
+    const marker = word(i), length = word(i + 2);
+    if (length < 2 || i + 2 + length >= jpeg.length - 2) return false;
+    if (marker === 0xffda) return frame;
+    if (marker === 0xffc0) {
+      const h = word(i + 5), w = word(i + 7);
+      frame = h > 0 && w > 0 && h <= 2560 && w <= 2560;
+    } else if (![0xffe0, 0xffdb, 0xffc4, 0xffdd, 0xffe2].includes(marker)) return false;
+    i += 2 + length;
+  }
+  return false;
+}
+
 function campusIssue(data: Record<string, unknown>) {
   const { kind, title, body, token } = data;
+  if (data.image !== undefined && !validImage(data.image)) throw new RequestError(400, "invalid_image");
   if ((kind !== "bug" && kind !== "world" && kind !== "feature")
     || typeof title !== "string" || !title.startsWith("[Kampüs · ") || title.length > 125 || /[\x00-\x1f]/.test(title)
     || typeof body !== "string" || !body.includes("### Oyun içi konum (metre)") || body.length > 2500
@@ -62,7 +84,7 @@ function campusIssue(data: Record<string, unknown>) {
     throw new RequestError(400, "invalid_input");
   // Public submissions must not ping GitHub users or embed tracking images.
   const plain = (value: string) => value.replace(/@/g, "＠").replace(/</g, "&lt;").replace(/!\[/g, "! [");
-  return { kind, title: plain(title.trim()), body: plain(body.trim()), token };
+  return { kind, title: plain(title.trim()), body: plain(body.trim()), token, image: data.image ?? null };
 }
 
 export async function sendApplicationEmails(env: Env, id: string) {
@@ -115,7 +137,12 @@ export default {
       if (!env.KAMPUS_QUEUE_KEY || request.headers.get("Authorization") !== "Bearer " + env.KAMPUS_QUEUE_KEY)
         return reply({ error: "unauthorized" }, 401);
       if (request.method === "GET") {
-        const rows = await env.DB.prepare("SELECT id, title, body FROM campus_issues ORDER BY created_at LIMIT 5").all();
+        const id = new URL(request.url).searchParams.get("id");
+        if (id) {
+          const image = await env.DB.prepare("SELECT image FROM campus_issues WHERE id = ?").bind(id).first<string>("image");
+          return image ? reply({ image }) : reply({ error: "not_found" }, 404);
+        }
+        const rows = await env.DB.prepare("SELECT id, title, body, image IS NOT NULL AS hasImage FROM campus_issues ORDER BY created_at LIMIT 5").all();
         return reply(rows.results);
       }
       if (request.method === "DELETE") {
@@ -137,7 +164,7 @@ export default {
       if (!ip) return reply({ error: "client_ip" }, 400);
       const rate = await env.SUBMISSIONS.limit({ key: campus ? "kampus/" + ip : ip });
       if (!rate.success) { headers.set("Retry-After", "60"); return reply({ error: "rate_limit" }, 429); }
-      const body = await readInput(request);
+      const body = await readInput(request, campus ? 2_000_000 : 8192);
       const input = campus ? campusIssue(body) : application(body);
       const verification = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
         method: "POST",
@@ -150,8 +177,11 @@ export default {
         return reply({ error: "verification" }, 400);
       if ("title" in input) {
         const id = crypto.randomUUID();
-        await env.DB.prepare("INSERT INTO campus_issues (id, title, body) VALUES (?, ?, ?)")
-          .bind(id, input.title, input.body).run();
+        // Limit temporary photo storage to 48 rows, leaving room for text and applications.
+        const insert = await env.DB.prepare(`INSERT INTO campus_issues (id, title, body, image)
+          SELECT ?1, ?2, ?3, ?4 WHERE ?4 IS NULL OR (SELECT COUNT(*) FROM campus_issues WHERE image IS NOT NULL) < 48`)
+          .bind(id, input.title, input.body, input.image).run();
+        if (!insert.meta.changes) return reply({ error: "photo_queue_full" }, 503);
         return reply({ id }, 202);
       }
       const id = crypto.randomUUID();
