@@ -1,3 +1,4 @@
+import { campusCategory } from "./campus-category.mjs";
 import { cleanText, formatIssue } from "../../campus/issue-format.js";
 import { createHash } from "node:crypto";
 
@@ -64,7 +65,7 @@ if (pending.length) {
         const text = formatIssue(body);
         const attachment = photo ? "[![Kampüs fotoğrafı](" + photo + ")](" + photo + ")\n\n" : "";
         issue = await request(issues, GH_TOKEN, "POST", {
-          title: cleanText(title), body: text + "\n\n" + attachment + "---\n\nOyun içi misafir önerisi · " + marker
+          ...campusCategory(title), title: cleanText(title), body: text + "\n\n" + attachment + "---\n\nOyun içi misafir önerisi · " + marker
         });
       }
       if (!issue.body?.endsWith(marker) || (photo && !issue.body.includes(photo)))
