@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
 import handler from "../src/index";
+import { campusCategory } from "../../.github/scripts/campus-category.mjs";
 
 // Two pixels per side, encoded by the browser canvas.
 const jpeg = "/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJVAA//Z";
@@ -90,8 +91,19 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM applications").first()).n,0);
 });
 
+test("campus forms and automation share the same categories", async () => {
+  for (const slug of ["bug","new-feature","map-improvements"]) {
+    const form = await readFile(new URL("../../.github/ISSUE_TEMPLATE/" + slug + ".yml", import.meta.url), "utf8");
+    const { labels, type } = campusCategory(slug + ": Öneri");
+    assert.ok(form.includes("labels: " + JSON.stringify(labels)));
+    assert.ok(form.includes("type: " + type + "\n"));
+  }
+  assert.equal(campusCategory("Diğer öneri"), undefined);
+  assert.equal(campusCategory("foo: bug: örnek"), undefined);
+});
+
 test("publishing retries acknowledge the same GitHub issue without creating another", async t => {
-  const report = { id:"sample", title:"Olbia", body:"### Harita\n\nOlbia @example\n/assign\n![foto](https://example.org)\n\n### Oyun içi konum (metre)\n```json\n{\"place\":\"Olbia\",\"z\":12}\n```" };
+  const report = { id:"sample", title:"map-improvements: Olbia", body:"### Harita\n\nOlbia @example\n/assign\n![foto](https://example.org)\n\n### Oyun içi konum (metre)\n```json\n{\"place\":\"Olbia\",\"z\":12}\n```" };
   const published = [];
   t.mock.method(globalThis,"fetch", async (url, init) => {
     if (url.includes("/queue")) {
@@ -107,6 +119,8 @@ test("publishing retries acknowledge the same GitHub issue without creating anot
   await import("../../.github/scripts/kampus-issues.mjs?attempt=1");
   await import("../../.github/scripts/kampus-issues.mjs?attempt=2");
   assert.equal(published.length,1);
+  assert.deepEqual(published[0].labels, ["🗺️ Map improvements"]);
+  assert.equal(published[0].type, "Task");
   assert.match(published[0].body,/^### Harita\n\nOlbia ＠example/);
   assert.doesNotMatch(published[0].body,/^\/assign|!\[foto\]|^    ###/m);
   assert.match(published[0].body,/<details>[\s\S]*```json[\s\S]*"z": 12[\s\S]*<\/details>/);
@@ -114,7 +128,7 @@ test("publishing retries acknowledge the same GitHub issue without creating anot
 });
 
 test("a verified release photo is reused on retry and only acknowledged with its issue", async t => {
-  const report = { id:"snapshot", title:"Olbia", body:"guest", hasImage:1 };
+  const report = { id:"snapshot", title:"map-improvements: Olbia", body:"guest", hasImage:1 };
   const assets = [], published = [];
   let acknowledged = 0, uploads = 0;
   const bytes = Buffer.from(jpeg, "base64");
