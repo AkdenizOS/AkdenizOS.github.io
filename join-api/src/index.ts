@@ -75,11 +75,14 @@ function validImage(value: unknown): value is string {
   return false;
 }
 
+const issuePrefixes = { bug: "bug: ", world: "map-improvements: ", feature: "new-feature: " };
+
 function campusIssue(data: Record<string, unknown>) {
   const { kind, title, body, token } = data;
   if (data.image !== undefined && !validImage(data.image)) throw new RequestError(400, "invalid_image");
   if ((kind !== "bug" && kind !== "world" && kind !== "feature")
-    || typeof title !== "string" || !title.startsWith("[Kampüs · ") || title.length > 125 || /[\x00-\x1f]/.test(title)
+    || typeof title !== "string" || !title.startsWith(issuePrefixes[kind]) || !title.slice(issuePrefixes[kind].length).trim()
+    || title.length > 125 || /[\x00-\x1f]/.test(title)
     || typeof body !== "string" || !body.includes("### Oyun içi konum (metre)") || body.length > 2500
     || typeof token !== "string" || !token || token.length > 2048)
     throw new RequestError(400, "invalid_input");

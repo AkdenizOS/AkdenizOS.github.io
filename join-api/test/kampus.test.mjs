@@ -19,7 +19,7 @@ test("guest submissions require verification and are only consumed by the publis
     DB: db, SITE_ORIGINS: origin, TURNSTILE_HOSTNAMES: "akdenizos.org", TURNSTILE_SECRET_KEY: "test",
     SUBMISSIONS: { limit: async ({key}) => ({success: key === "campus/192.0.2.1"}) }
   };
-  const report = { kind: "world", title: "[Kampüs · Harita] Olbia", body: "@someone ![image](https://example.org)\n### Oyun içi konum (metre)\nX 1.35", token: "example" };
+  const report = { kind: "world", title: "map-improvements: Olbia", body: "@someone ![image](https://example.org)\n### Oyun içi konum (metre)\nX 1.35", token: "example" };
   const submit = data => handler.fetch(new Request(origin + "/api/campus/issues", {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
     body: JSON.stringify(data)
@@ -38,6 +38,14 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal((await submit({...report, body:"no position"})).status, 400);
   assert.equal((await submit(report)).status, 400);
   action = "campus";
+  assert.equal((await submit({...report, title:"bug: Olbia"})).status,400);
+  assert.equal((await submit({...report, title:"map-improvements: "})).status,400);
+  for (const [kind,title] of [["bug","bug: Koltuk"],["feature","new-feature: Müzik"]]) {
+    const response = await submit({...report,kind,title});
+    assert.equal(response.status,202);
+    assert.equal((await (await queue("test-only")).json())[0].title,title);
+    await queue("test-only",(await response.json()).id);
+  }
   assert.equal((await submit({...report, image:"not-an-image"})).status,400);
   assert.equal((await submit({...report, image:"A".repeat(2000000)})).status,413);
   const result = await submit({...report, email:"ignore", labels:["admin"], repo:"other"});
@@ -75,7 +83,7 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal(last.status,202);
   const duplicate = await submit(report);
   assert.deepEqual(await duplicate.json(),await last.json());
-  const full = await submit({...report,title:"[Kampüs · Harita] Kampüs"});
+  const full = await submit({...report,title:"map-improvements: Kampüs"});
   assert.equal(full.status,503);
   assert.deepEqual(await full.json(),{error:"queue_full"});
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM campus_issues").first()).n,120);
