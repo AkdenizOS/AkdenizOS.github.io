@@ -248,7 +248,7 @@ export function limitPackets(conn, deliver, rate = 24) {
 }
 
 export function openFleet(code, events) {
-  const address = "akdenizos-kampus-" + hues.length + "-" + code;
+  const address = "akdenizos-campus-" + hues.length + "-" + code;
   let peer, upstream, harborState, timeout, retry;
   let stopped = false;
   let ready = false;

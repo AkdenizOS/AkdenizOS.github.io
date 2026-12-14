@@ -538,7 +538,7 @@ export function students(r) {
       const waving = wave && d === 1;
       const rodHand = fishing && d === -1;
       const holding = study || seat?.table || rodHand;
-      if (commuter) {
+      if (commuter && !waving) {
         const shoulder = multiply(chest, pose(d * 0.211, 0.466, 0, 0, -0.22, d * 0.08));
         upperArm(shoulder);
         forearm(multiply(shoulder, pose(0, -0.293, 0, 0, -2.54, -d * 0.28)));

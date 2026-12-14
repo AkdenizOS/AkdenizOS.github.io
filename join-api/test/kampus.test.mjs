@@ -17,14 +17,14 @@ test("guest submissions require verification and are only consumed by the publis
   const origin = "https://akdenizos.org";
   const env = {
     DB: db, SITE_ORIGINS: origin, TURNSTILE_HOSTNAMES: "akdenizos.org", TURNSTILE_SECRET_KEY: "test",
-    SUBMISSIONS: { limit: async ({key}) => ({success: key === "kampus/192.0.2.1"}) }
+    SUBMISSIONS: { limit: async ({key}) => ({success: key === "campus/192.0.2.1"}) }
   };
   const report = { kind: "world", title: "[Kampüs · Harita] Olbia", body: "@someone ![image](https://example.org)\n### Oyun içi konum (metre)\nX 1.35", token: "example" };
-  const submit = data => handler.fetch(new Request(origin + "/api/kampus/issues", {
+  const submit = data => handler.fetch(new Request(origin + "/api/campus/issues", {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.1" },
     body: JSON.stringify(data)
   }), env, {});
-  const queue = (key, id) => handler.fetch(new Request(origin + "/api/kampus/queue" + (id ? "?id=" + id : ""), {
+  const queue = (key, id) => handler.fetch(new Request(origin + "/api/campus/queue" + (id ? "?id=" + id : ""), {
     method: id ? "DELETE" : "GET", headers: { Authorization:"Bearer " + key }
   }), env, {});
   let action = "join";
@@ -37,7 +37,7 @@ test("guest submissions require verification and are only consumed by the publis
   assert.equal((await submit({...report, kind:"admin"})).status, 400);
   assert.equal((await submit({...report, body:"no position"})).status, 400);
   assert.equal((await submit(report)).status, 400);
-  action = "kampus";
+  action = "campus";
   assert.equal((await submit({...report, image:"not-an-image"})).status,400);
   assert.equal((await submit({...report, image:"A".repeat(2000000)})).status,413);
   const result = await submit({...report, email:"ignore", labels:["admin"], repo:"other"});
@@ -61,7 +61,7 @@ test("guest submissions require verification and are only consumed by the publis
   const withPhoto = await submit({...report,image:large});
   assert.equal(withPhoto.status,202);
   const photoId = (await withPhoto.json()).id;
-  const getPhoto = () => handler.fetch(new Request(origin + "/api/kampus/queue?id=" + photoId, {
+  const getPhoto = () => handler.fetch(new Request(origin + "/api/campus/queue?id=" + photoId, {
     headers: { Authorization: "Bearer test-only" }
   }),env,{});
   assert.equal((await (await queue("test-only")).json())[0].hasImage,1);

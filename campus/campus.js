@@ -8,24 +8,24 @@ import { TAU } from "./world.js";
 import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
 const { abs, hypot, cos, sin, atan2, PI } = Math;
 
-export const guides = [
-  {
-    route: { x: 1.64, z: 4.2, length: 3.5, radius: 0.53, speed: 1.08 },
-    lines: [
-      "M ile kampüs haritasını aç. Bir yere dokunup hemen gidebilirsin.",
-      "Merdivenlerden çık ve E ile fakülteye gir.",
-      "V ile araç seçebilir, E ile inebilirsin."
-    ]
-  },
-  {
-    route: { x: -5.3, z: -5.2, length: 8, radius: 0.69, speed: 1.22 },
-    lines: ["Kantin solda. Masalarda dört kişilik yer var.", "Koşmak için Shift tuşunu basılı tut."]
-  },
-  {
-    route: { x: 7.45, z: -4.7, length: 11, radius: 0.77, speed: 1.31 },
-    lines: ["Gölete uğradın mı? Kıyısında balık tutabilirsin.", "Olbia’da kafelere uğramayı unutma."]
-  }
+export const courtyardRoutes = [
+  { x: 1.64, z: 4.2, length: 3.5, radius: 0.53, speed: 1.08 },
+  { x: -5.3, z: -5.2, length: 8, radius: 0.69, speed: 1.22 },
+  { x: 7.45, z: -4.7, length: 11, radius: 0.77, speed: 1.31 },
+  { x: 4.5, z: -18, length: 24, radius: 0.86, speed: 1.43 },
+  { x: -2.45, z: -18, length: 25, radius: 0.68, speed: 1.28 }
 ];
+
+export function studentGreeting({ room, x, z }) {
+  const tips = ["M ile kampüs haritasını açabilirsin.", "Koşmak için Shift tuşunu basılı tut."];
+  if (room) {
+    tips.push("M ile derslikleri görebilirsin.", "Derslikte bir sıraya oturup çalışabilirsin.");
+  } else {
+    tips.push("V ile araç seçebilir, E ile inebilirsin.", "Gölete uğradın mı? Kıyısında balık tutabilirsin.", "Olbia’da kafelere uğramayı unutma.");
+    if (hypot(x, z) < 35) tips.push("Merdivenlerden çıkıp E ile fakülteye girebilirsin.", "Kantinde masalarda dört kişilik yer var.");
+  }
+  return "Selam! " + tips[Math.floor(Math.random() * tips.length)];
+}
 const props = [...courtyardProps, ...plazaProps];
 // The hand-modelled entrance has a wider café. Keep the surveyed rear and side wings.
 const engineering = buildings.find((b) => b.id === 975649274);

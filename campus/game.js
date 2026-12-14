@@ -8,7 +8,8 @@ import {
   ground,
   slide,
   cameraGap,
-  guides as locals,
+  courtyardRoutes,
+  studentGreeting,
   walkingRoutes,
   byPond,
   castDirection,
@@ -92,20 +93,30 @@ export function walkStep(p, dt, dx, dz, angle, fast) {
 }
 
 // Two straight walks joined by semicircles, parameterized by distance in metres.
-export function followRoute(p, dt, listener) {
+export function followRoute(p, dt, listener, random = Math.random) {
+  if (p.walkTime <= 0 && p.pause <= 0) {
+    p.pause = 1 + random() * 2;
+    p.lookYaw = p.yaw + (random() - 0.5) * PI;
+    p.wave = random() < 0.25;
+    if (random() < 0.3) p.reverse = !p.reverse;
+  }
   if (p.pause > 0) {
     p.pause -= dt;
-    if (listener) p.yaw = turn(p.yaw, atan2(listener.x - p.x, listener.z - p.z), 1 - Math.exp(-dt * 7));
+    const target = p.lookYaw ?? atan2(listener.x - p.x, listener.z - p.z);
+    p.yaw = turn(p.yaw, target, 1 - Math.exp(-dt * 7));
+    if (p.pause <= 0) {
+      p.wave = false;
+      p.walkTime = 5 + random() * 10;
+    }
     gait(p, 0, dt);
     return;
   }
   const { x, z, length, radius, speed, angle = 0 } = p.route;
   const half = length + PI * radius;
-  p.distance += speed * dt;
-  if (p.distance >= 2 * half) {
-    p.distance -= 2 * half;
-    p.pause = 0.6 + Math.random() * 2;
-  }
+  p.walkTime -= dt;
+  p.distance += (p.reverse ? -speed : speed) * dt;
+  if (p.distance >= 2 * half) p.distance -= 2 * half;
+  if (p.distance < 0) p.distance += 2 * half;
   const outbound = p.distance < half;
   const d = p.distance % half;
   const arc = Math.max(0, d - length) / radius;
@@ -115,7 +126,8 @@ export function followRoute(p, dt, listener) {
   const forward = outbound ? along : length - along;
   p.x = x + side * cos(angle) + forward * sin(angle);
   p.z = z - side * sin(angle) + forward * cos(angle);
-  p.yaw = p.yaw == null ? heading + angle : turn(p.yaw, heading + angle, 1 - Math.exp(-dt * 16));
+  const yaw = heading + angle + (p.reverse ? PI : 0);
+  p.yaw = p.yaw == null ? yaw : turn(p.yaw, yaw, 1 - Math.exp(-dt * 16));
   p.y = p.room ? 1.02 : toward(p.y, ground(p.x, p.z), p.run ? 1 - Math.exp(-dt * 18) : 1);
   gait(p, speed * dt, dt);
 }
@@ -200,26 +212,23 @@ export function createGame(events) {
     vertical = 0,
     near,
     seatView,
-    dialogue,
     lastMove = 0,
     lastPacket;
   function pedestrian(outfit, route, distance = Math.random() * 2 * (route.length + PI * route.radius)) {
     return character(colors.length + outfit, {
-      x: route.x, z: route.z, jump: 0, room: route.room ?? 0, route, distance
+      x: route.x, z: route.z, jump: 0, room: route.room ?? 0, route, distance,
+      pause: 0, walkTime: 2 + Math.random() * 10, reverse: Math.random() < 0.5
     });
   }
-  const guides = locals.map(({ route, lines }, i) => ({ ...pedestrian(i, route), lines, index: 0 }));
-  const courtyard = [
-    pedestrian(3, { x: 4.5, z: -18, length: 24, radius: 0.86, speed: 1.43 }),
-    pedestrian(4, { x: -2.45, z: -18, length: 25, radius: 0.68, speed: 1.28 })
-  ];
+  const courtyard = courtyardRoutes.map((route, i) => pedestrian(i, route));
   const corridor = [14, 34, 51].map((distance, i) =>
     pedestrian(3 + i, { room: 1, x: 0, z: -26, length: 26, radius: 1.42, speed: 1.35 }, distance)
   );
   const routesNear = walkingRoutes();
   const walkers = new Map();
+  const visibleWalkers = [];
   let localWalks = [], lastX = Infinity, lastZ = Infinity;
-  function drawWalkers(dt) {
+  function drawWalkers(dt, distance) {
     if (player.room > 1) return;
     if (!player.room && hypot(player.x - lastX, player.z - lastZ) > 10) {
       lastX = player.x;
@@ -230,14 +239,22 @@ export function createGame(events) {
       });
       if (hypot(lastX, lastZ) < 76) localWalks.unshift(...courtyard);
     }
-    let budget = r.lightweight() ? 4 : 8;
+    visibleWalkers.length = 0;
     for (const p of player.room ? corridor : localWalks) {
-      followRoute(p, dt);
-      if (budget && hypot(player.x - p.x, player.z - p.z) < 42 && r.visible(p.x, p.y + 1, p.z, 1.2)) {
-        models(p, elapsed);
-        budget--;
+      followRoute(p, dt, player);
+      const dx = p.x - player.x, dz = p.z - player.z;
+      const d = hypot(dx, dz);
+      if (d >= 42 || !r.visible(p.x, p.y + 1, p.z, 1.2)) continue;
+      if (d < distance && (player.room || cameraGap(player.x, player.z, dx, dz) >= 1)) {
+        near = p;
+        distance = d;
       }
+      p.range = d;
+      visibleWalkers.push(p);
     }
+    const budget = r.lightweight() ? 4 : 8;
+    if (visibleWalkers.length > budget) visibleWalkers.sort((a, b) => a.range - b.range);
+    for (let i = 0; i < Math.min(visibleWalkers.length, budget); i++) models(visibleWalkers[i], elapsed);
   }
   let chatWalk;
   function releaseControls() {
@@ -289,7 +306,7 @@ export function createGame(events) {
       run: 0,
       y: feet(x, z, room)
     });
-    player.vy = player.landing = player.sprint = dialogue = nextStopCheck = 0;
+    player.vy = player.landing = player.sprint = nextStopCheck = 0;
     angle = direction;
     camY = player.y;
     tiltNow = pitch = room ? 0.27 : 0.21;
@@ -428,11 +445,13 @@ export function createGame(events) {
     const p = players.get(id);
     if (p) p.waveUntil = elapsed + 1.65;
   }
-  function talk(npc) {
-    npc.waveUntil = elapsed + 1;
-    npc.pause = 4;
-    dialogue = elapsed + 4;
-    events.hint(npc.lines[npc.index++ % npc.lines.length], 4000);
+  function greet() {
+    if (!near?.route || player.vehicle) return events.greet();
+    wave(player.id);
+    near.wave = true;
+    near.lookYaw = null;
+    near.pause = 2;
+    events.hint(studentGreeting(player), 3000);
   }
   function fish() {
     if (player.rod === 3) return;
@@ -564,14 +583,11 @@ export function createGame(events) {
       ];
     if (rod || (!room && byPond(x, z) && player.run < 0.2))
       return [["Olta at", "Bekle…", "Şimdi çek!", ""][rod], fish];
+    if (near?.route) return [near.pause > 0 && near.lookYaw == null ? "" : "Selam ver", greet];
     if (near)
       return [
-        near.lines
-          ? "Konuş"
-          : near.study
-            ? events.nameOf(near.id) + " ile çalış"
-            : "Selam ver · " + events.nameOf(near.id),
-        () => (near.lines ? talk(near) : events.interact(near.id))
+        near.study ? events.nameOf(near.id) + " ile çalış" : "Selam ver · " + events.nameOf(near.id),
+        () => events.interact(near.id)
       ];
     if (room > 1 && !rooms[room - 2]) return ["Ders seç", events.openRooms];
     return ["", events.greet];
@@ -647,7 +663,7 @@ export function createGame(events) {
         interact();
         break;
       case "KeyQ":
-        events.greet();
+        greet();
         break;
       case "Space":
         if (player.vehicle) brake();
@@ -994,8 +1010,7 @@ export function createGame(events) {
     let distance = 3.5;
     near = null;
     const now = Date.now();
-    drawWalkers(dt);
-    for (const p of [...players.values(), ...guides]) {
+    for (const p of players.values()) {
       const b = p.target;
       if (p !== player) {
         if (p.room !== player.room) {
@@ -1003,7 +1018,6 @@ export function createGame(events) {
           if (tag) setHidden(tag, true);
           continue;
         }
-        if (p.lines) followRoute(p, dt, player);
         const d = hypot(player.x - p.x, player.z - p.z);
         if (d < distance) {
           near = p;
@@ -1023,9 +1037,10 @@ export function createGame(events) {
       if (tag && p !== player && (p.passenger || player.driver === p.id)) setHidden(tag, true);
       else pin(p, tag, face);
     }
+    drawWalkers(dt, distance);
     const prompt = $("#prompt");
     const [label] = action();
-    setHidden(prompt, !label || dialogue > elapsed);
+    setHidden(prompt, !label);
     prompt.classList.toggle("bite", player.rod === 2);
     if (prompt.lastElementChild.textContent !== label) prompt.lastElementChild.textContent = label;
   }
@@ -1129,6 +1144,7 @@ export function createGame(events) {
     stop,
     roster,
     wave,
+    greet,
     refresh,
     visit,
     travel,

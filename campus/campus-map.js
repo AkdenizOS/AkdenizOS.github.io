@@ -280,7 +280,8 @@ export function setupMapOverlay(players, nameOf) {
       </svg>
       <time></time>
     </span>`;
-  map.onclick = () => document.querySelector("#atlasOpen").click();
+  const opener = document.querySelector("#atlasOpen");
+  map.onclick = () => opener.click();
   document.querySelector("#cove").append(map);
   const canvas = map.querySelector("canvas"), ctx = canvas.getContext("2d");
   const miniLayer = playerLayer(map.querySelector(".miniPeers"));
@@ -289,7 +290,10 @@ export function setupMapOverlay(players, nameOf) {
   let tileX, tileZ, x, z, yaw, minute, last = -Infinity;
   return (p) => {
     const hide = !!p.room || small.matches;
-    if (map.hidden !== hide) map.hidden = hide;
+    if (map.hidden !== hide) {
+      map.hidden = hide;
+      opener.hidden = !hide;
+    }
     const full = !atlas.hidden && !page.hidden;
     if (hide && !full) return;
     const now = performance.now();

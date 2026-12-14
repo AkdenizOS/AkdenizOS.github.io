@@ -16,7 +16,7 @@ const signals = ["👋", "👏", "☕", "🧡"];
 async function channelCode() {
   if (location.hostname === "akdenizos.org") return "antalya";
   // The preview server shares a single ephemeral key across all local browsers.
-  const response = await fetch("/kampus-lobi.txt", { cache: "no-store" });
+  const response = await fetch("/campus-lobi.txt", { cache: "no-store" });
   const code = (await response.text()).trim();
   if (!/^[a-f0-9]{32}$/.test(code)) throw new Error("Önizleme için Kampus.command dosyasını aç.");
   return code;
@@ -708,7 +708,8 @@ export function setupCove(app) {
   };
   $("#signals").onclick = event => {
     if (event.target.matches("button")) {
-      say(event.target.textContent);
+      if (event.target.textContent === "👋") game.greet();
+      else say(event.target.textContent);
       reactions(false);
       water.focus();
     }
