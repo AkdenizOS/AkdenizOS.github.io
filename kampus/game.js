@@ -9,11 +9,12 @@ import {
   slide,
   cameraGap,
   guides as locals,
+  walkingRoutes,
   byPond,
   castDirection,
   nearestStop
 } from "./campus.js";
-import { colors, students } from "./students.js";
+import { colors, npcOutfits, students } from "./students.js";
 import { interior } from "./interior.js";
 import { aisleTilt, seats, standingPoint } from "./faculty.js";
 import { boardingDistance, passengerSeats, spawn } from "./fleet.js";
@@ -91,17 +92,30 @@ export function walkStep(p, dt, dx, dz, angle, fast) {
 }
 
 // Two straight walks joined by semicircles, parameterized by distance in metres.
-export function followRoute(p, dt) {
-  const { x, from, to, radius, speed } = p.route;
-  const span = to - from, half = span + PI * radius;
-  p.distance = (p.distance + speed * dt) % (2 * half);
+export function followRoute(p, dt, listener) {
+  if (p.pause > 0) {
+    p.pause -= dt;
+    if (listener) p.yaw = turn(p.yaw, atan2(listener.x - p.x, listener.z - p.z), 1 - Math.exp(-dt * 7));
+    gait(p, 0, dt);
+    return;
+  }
+  const { x, z, length, radius, speed, angle = 0 } = p.route;
+  const half = length + PI * radius;
+  p.distance += speed * dt;
+  if (p.distance >= 2 * half) {
+    p.distance -= 2 * half;
+    p.pause = 0.6 + Math.random() * 2;
+  }
   const outbound = p.distance < half;
   const d = p.distance % half;
-  const arc = Math.max(0, d - span) / radius;
-  p.yaw = arc + (outbound ? 0 : PI);
-  p.x = x - radius * cos(p.yaw);
-  const along = Math.min(d, span) + radius * sin(arc);
-  p.z = outbound ? from + along : to - along;
+  const arc = Math.max(0, d - length) / radius;
+  const heading = arc + (outbound ? 0 : PI);
+  const side = -radius * cos(heading);
+  const along = Math.min(d, length) + radius * sin(arc);
+  const forward = outbound ? along : length - along;
+  p.x = x + side * cos(angle) + forward * sin(angle);
+  p.z = z - side * sin(angle) + forward * cos(angle);
+  p.yaw = p.yaw == null ? heading + angle : turn(p.yaw, heading + angle, 1 - Math.exp(-dt * 16));
   p.y = p.room ? 1.02 : toward(p.y, ground(p.x, p.z), p.run ? 1 - Math.exp(-dt * 18) : 1);
   gait(p, speed * dt, dt);
 }
@@ -189,14 +203,42 @@ export function createGame(events) {
     dialogue,
     lastMove = 0,
     lastPacket;
-  const guides = locals.map((g, i) => character(colors.length + i, { ...g, jump: 0, index: 0 }));
-  const studentsOnFoot = [
-    { room: 0, x: 4.5, from: -18, to: 6, radius: 0.86, speed: 1.43, distance: 28 },
-    { room: 0, x: -2.45, from: -18, to: 7, radius: 0.68, speed: 1.28, distance: 17 },
-    ...[14, 34, 51].map(distance => ({ room: 1, x: 0, from: -26, to: 0, radius: 1.42, speed: 1.35, distance }))
-  ].map((route, i) => character(colors.length + locals.length + i % 3, {
-    x: route.x, z: route.from, jump: 0, room: route.room, route, distance: route.distance
-  }));
+  function pedestrian(outfit, route, distance = Math.random() * 2 * (route.length + PI * route.radius)) {
+    return character(colors.length + outfit, {
+      x: route.x, z: route.z, jump: 0, room: route.room ?? 0, route, distance
+    });
+  }
+  const guides = locals.map(({ route, lines }, i) => ({ ...pedestrian(i, route), lines, index: 0 }));
+  const courtyard = [
+    pedestrian(3, { x: 4.5, z: -18, length: 24, radius: 0.86, speed: 1.43 }),
+    pedestrian(4, { x: -2.45, z: -18, length: 25, radius: 0.68, speed: 1.28 })
+  ];
+  const corridor = [14, 34, 51].map((distance, i) =>
+    pedestrian(3 + i, { room: 1, x: 0, z: -26, length: 26, radius: 1.42, speed: 1.35 }, distance)
+  );
+  const routesNear = walkingRoutes();
+  const walkers = new Map();
+  let localWalks = [], lastX = Infinity, lastZ = Infinity;
+  function drawWalkers(dt) {
+    if (player.room > 1) return;
+    if (!player.room && hypot(player.x - lastX, player.z - lastZ) > 10) {
+      lastX = player.x;
+      lastZ = player.z;
+      localWalks = routesNear(lastX, lastZ).map(route => {
+        if (!walkers.has(route)) walkers.set(route, pedestrian(Math.floor(Math.random() * npcOutfits.length), route));
+        return walkers.get(route);
+      });
+      if (hypot(lastX, lastZ) < 76) localWalks.unshift(...courtyard);
+    }
+    let budget = r.lightweight() ? 4 : 8;
+    for (const p of player.room ? corridor : localWalks) {
+      followRoute(p, dt);
+      if (budget && hypot(player.x - p.x, player.z - p.z) < 42 && r.visible(p.x, p.y + 1, p.z, 1.2)) {
+        models(p, elapsed);
+        budget--;
+      }
+    }
+  }
   function resetInput() {
     keys.clear();
     taps.clear();
@@ -383,6 +425,7 @@ export function createGame(events) {
   }
   function talk(npc) {
     npc.waveUntil = elapsed + 1;
+    npc.pause = 4;
     dialogue = elapsed + 4;
     events.hint(npc.lines[npc.index++ % npc.lines.length], 4000);
   }
@@ -928,13 +971,7 @@ export function createGame(events) {
     let distance = 3.5;
     near = null;
     const now = Date.now();
-    if (player.room === 1 || (!player.room && hypot(player.x, player.z) < 48)) {
-      for (const p of studentsOnFoot) {
-        if (p.room !== player.room) continue;
-        followRoute(p, dt);
-        if (r.visible(p.x, p.y + 1, p.z, 1.2)) models(p, elapsed);
-      }
-    }
+    drawWalkers(dt);
     for (const p of [...players.values(), ...guides]) {
       const b = p.target;
       if (p !== player) {
@@ -943,9 +980,8 @@ export function createGame(events) {
           if (tag) setHidden(tag, true);
           continue;
         }
+        if (p.lines) followRoute(p, dt, player);
         const d = hypot(player.x - p.x, player.z - p.z);
-        if (p.lines)
-          p.yaw = turn(p.yaw, d < 5 ? atan2(player.x - p.x, player.z - p.z) : locals[p.id - colors.length].yaw, dt * 5);
         if (d < distance) {
           near = p;
           distance = d;

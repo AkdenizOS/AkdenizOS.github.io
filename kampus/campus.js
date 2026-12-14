@@ -2,7 +2,7 @@ import { areas, boundary, buildings, places, roads } from "./campus-data.js";
 import { bounds, edge, inside, rayHit, triangles } from "./campus-geometry.js";
 import { gates } from "./gates.js";
 import { teknokent } from "./teknokent.js";
-import { olbia, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
+import { olbia, channel, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
 import { buildingModel, plazaProps, plazaDetails } from "./campus-models.js";
 import { TAU } from "./world.js";
 import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
@@ -10,9 +10,7 @@ const { abs, hypot, cos, sin, atan2, PI } = Math;
 
 export const guides = [
   {
-    x: 1.65,
-    z: 6.5,
-    yaw: -0.5,
+    route: { x: 1.64, z: 4.2, length: 3.5, radius: 0.53, speed: 1.08 },
     lines: [
       "M ile kampüs haritasını aç. Bir yere dokunup hemen gidebilirsin.",
       "Merdivenlerden çık ve E ile fakülteye gir.",
@@ -20,19 +18,15 @@ export const guides = [
     ]
   },
   {
-    x: -4.5,
-    z: -3.3,
-    yaw: 0.8,
+    route: { x: -5.3, z: -5.2, length: 8, radius: 0.69, speed: 1.22 },
     lines: ["Kantin solda. Masalarda dört kişilik yer var.", "Koşmak için Shift tuşunu basılı tut."]
   },
   {
-    x: 12.6,
-    z: 4.8,
-    yaw: -1,
+    route: { x: 7.45, z: -4.7, length: 11, radius: 0.77, speed: 1.31 },
     lines: ["Gölete uğradın mı? Kıyısında balık tutabilirsin.", "Olbia’da kafelere uğramayı unutma."]
   }
 ];
-const props = [...courtyardProps, ...guides.map((o) => [o.x, o.z, 0.34]), ...plazaProps];
+const props = [...courtyardProps, ...plazaProps];
 // The hand-modelled entrance has a wider café. Keep the surveyed rear and side wings.
 const engineering = buildings.find((b) => b.id === 975649274);
 const wings = [
@@ -326,6 +320,64 @@ function terrain(m) {
       if (a.type === "pitch") field(m, a);
     }
   m.face(0x9dc76e, [-1800, 0.94, -1800], [-1800, 0.94, 1800], [1800, 0.94, 1800], [1800, 0.94, -1800]);
+}
+
+const canal = channel.flat();
+// Check the whole walking loop once, including room for the turns and shoulders.
+function openWalk({ x, z, angle, length, radius }) {
+  const margin = radius + 0.65;
+  for (let i = 0; i <= length; i++) {
+    const u = x + i * sin(angle), v = z + i * cos(angle);
+    if (hypot(u, v) < 44 || !clear(u, v, margin) || treeAt(u, v, margin) ||
+        (inMarket(u, v) && (cafeBlocked(u, v, margin) || edge(canal, u, v, true).d < 2.6 + margin))) return false;
+    const local = flora.get(key(Math.floor(u / cell), Math.floor(v / cell)));
+    if (local?.some(b => b.w && !footway(b) && edge(b.p, u, v, true).d < b.w / 2 + margin)) return false;
+  }
+  return true;
+}
+
+export function walkingRoutes(random = Math.random) {
+  const sites = stops.map(({ spot }) => ({ ...spot, count: 1 + Math.floor(random() * 3) }));
+  function addPath(p, offset = 0) {
+    for (let i = 2; i < p.length; i += 2) {
+      const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1];
+      const span = hypot(dx, dz);
+      if (span < 17 || random() > 0.55) continue;
+      sites.push({ x: p[i] - dx / 2, z: p[i + 1] - dz / 2, angle: atan2(dx, dz), span, offset, count: 1 });
+    }
+  }
+  for (const road of roads) if (footway(road)) addPath(road.p);
+  for (const side of [-1, 1]) addPath(canal, side * 4.6);
+
+  function routesAt(site) {
+    const routes = [];
+    for (let i = 0; i < site.count; i++) {
+      for (let attempt = 0; attempt < (site.span ? 1 : 8); attempt++) {
+        const angle = site.span ? site.angle : site.angle + PI / 2 + (random() - 0.5) * PI;
+        const length = Math.floor(Math.min(site.span ? site.span - 3 : 20, 8 + random() * 15));
+        const offset = site.span ? site.offset : (i % 2 ? -1 : 1) * (3 + i * 3 + random() * 4);
+        const route = {
+          x: site.x - sin(angle) * length / 2 + cos(angle) * offset,
+          z: site.z - cos(angle) * length / 2 - sin(angle) * offset,
+          angle, length, radius: 0.55, speed: 1.08 + random() * 0.61
+        };
+        if (!openWalk(route)) continue;
+        routes.push(route);
+        break;
+      }
+    }
+    return routes;
+  }
+  // Avoid generating trees and testing collisions for areas the player hasn't visited.
+  return (x, z) => {
+    const nearbyRoutes = [];
+    for (const site of sites) {
+      if ((site.x - x) ** 2 + (site.z - z) ** 2 > 72 ** 2) continue;
+      site.routes ??= routesAt(site);
+      nearbyRoutes.push(...site.routes);
+    }
+    return nearbyRoutes;
+  };
 }
 
 // Group by segment, since a single campus road can extend over a kilometre.

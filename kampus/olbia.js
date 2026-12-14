@@ -74,7 +74,7 @@ row(arc(600, 341, 22, 156, 260, 14), -1, "stage", 12);
 row(arc(445, 284, 11, 165, 410, 12), -1, "steps", 12);
 const tower = world([440, 306]);
 olbia.push({ kind: "clock", p: [-1, -1, 1, -1, 1, 1, -1, 1].map((n, i) => tower[i % 2] + n * 1.72) });
-const channel = [
+export const channel = [
   [272, 137],
   [311, 184],
   [322, 225],
