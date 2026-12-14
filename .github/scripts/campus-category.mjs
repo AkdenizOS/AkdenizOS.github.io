@@ -14,7 +14,8 @@ export function classifyIssue(number) {
   const endpoint = "repos/AkdenizOS/AkdenizOS.github.io/issues/" + number;
   const api = (...args) => JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8" }));
   const issue = api(endpoint);
-  const category = campusCategory(issue.title);
+  const category = campusCategory(issue.title) ?? [...categories.values()].find(({ labels }) =>
+    issue.labels.some(item => item.name === labels[0]));
   if (!category || issue.pull_request) return;
   const [label] = category.labels;
   if (!issue.labels.some(item => item.name === label)) {

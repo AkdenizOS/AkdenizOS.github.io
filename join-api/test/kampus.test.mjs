@@ -92,11 +92,12 @@ test("guest submissions require verification and are only consumed by the publis
 });
 
 test("campus forms and automation share the same categories", async () => {
-  for (const slug of ["bug","new-feature","map-improvements"]) {
+  for (const [slug,expectedType] of [["bug","Bug"],["new-feature","Feature"],["map-improvements","Task"]]) {
     const form = await readFile(new URL("../../.github/ISSUE_TEMPLATE/" + slug + ".yml", import.meta.url), "utf8");
     const { labels, type } = campusCategory(slug + ": Öneri");
     assert.ok(form.includes("labels: " + JSON.stringify(labels)));
-    assert.ok(form.includes("type: " + type + "\n"));
+    assert.doesNotMatch(form, /^type:/m);
+    assert.equal(type,expectedType);
   }
   assert.equal(campusCategory("Diğer öneri"), undefined);
   assert.equal(campusCategory("foo: bug: örnek"), undefined);
