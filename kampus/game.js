@@ -239,16 +239,21 @@ export function createGame(events) {
       }
     }
   }
-  function resetInput() {
+  let chatWalk;
+  function releaseControls() {
+    chatWalk = null;
     keys.clear();
     taps.clear();
     jumpBuffer = brakeTime = 0;
-    player.speed = player.dive = player.steer = 0;
-    player.braking = player.reversing = false;
     toggleGarage(false);
     look = stick = null;
-    horizontal = vertical = player.vx = player.vz = 0;
+    horizontal = vertical = 0;
     $("#stick i").style.transform = "";
+  }
+  function resetInput() {
+    releaseControls();
+    player.speed = player.dive = player.steer = player.vx = player.vz = 0;
+    player.braking = player.reversing = false;
   }
   function moveTo(room, x, z, direction = 0) {
     if (player.passenger) {
@@ -594,6 +599,7 @@ export function createGame(events) {
     }
     if (e.defaultPrevented) return;
     if (document.activeElement.matches("input,textarea,select")) {
+      if (document.activeElement === chatInput && e.repeat && heldAtChat.has(e.code)) e.preventDefault();
       if (e.key === "Escape") {
         e.preventDefault();
         canvas.focus();
@@ -682,7 +688,23 @@ export function createGame(events) {
     if (document.hidden) stopGameAudio();
     previous = 0;
   });
-  $("#writeBay input").addEventListener("focus", resetInput);
+  const chatInput = $("#writeBay input");
+  const heldAtChat = new Set();
+  window.addEventListener("keyup", e => heldAtChat.delete(e.code));
+  chatInput.addEventListener("focus", () => {
+    for (const code of Object.keys(mappings)) if (keys.has(mappings[code])) heldAtChat.add(code);
+    if (keys.has("brake")) heldAtChat.add("Space");
+    releaseControls();
+    const speed = hypot(player.vx, player.vz);
+    if (!player.vehicle && !player.seat && speed > 0.5) {
+      const direction = atan2(player.vx, player.vz) - angle;
+      chatWalk = { dx: sin(direction), dz: cos(direction), until: elapsed + 4 };
+    }
+  });
+  chatInput.addEventListener("blur", () => {
+    chatWalk = null;
+    heldAtChat.clear();
+  });
   const hornButton = $("#horn");
   let lastHorn = -Infinity;
   function honk() {
@@ -798,8 +820,9 @@ export function createGame(events) {
   function advance(dt) {
     const p = player;
     const down = key => keys.has(key) || taps.has(key);
-    const dx = horizontal + down("right") - down("left");
-    const dz = vertical + down("down") - down("up");
+    if (chatWalk && elapsed >= chatWalk.until) chatWalk = null;
+    const dx = chatWalk ? chatWalk.dx : horizontal + down("right") - down("left");
+    const dz = chatWalk ? chatWalk.dz : vertical + down("down") - down("up");
     taps.clear();
     const strength = hypot(dx, dz);
     if (p.seat) {
