@@ -134,7 +134,7 @@ export default {
     if (path === "/health" && request.method === "GET") return reply({ ok: true });
     if (path === "/config" && request.method === "GET")
       return reply({ sitekey: env.TURNSTILE_SITE_KEY, campusIssues: !!env.KAMPUS_QUEUE_KEY });
-    if (path === "/kampus/queue") {
+    if (path === "/campus/queue") {
       if (!env.KAMPUS_QUEUE_KEY || request.headers.get("Authorization") !== "Bearer " + env.KAMPUS_QUEUE_KEY)
         return reply({ error: "unauthorized" }, 401);
       if (request.method === "GET") {
@@ -156,14 +156,14 @@ export default {
     }
     if (!allowed) return reply({ error: "origin" }, 403);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-    const campus = path === "/kampus/issues";
+    const campus = path === "/campus/issues";
     if (campus && !env.KAMPUS_QUEUE_KEY) return reply({ error: "disabled" }, 503);
     if (!campus && path !== "/applications") return reply({ error: "not_found" }, 404);
     if (request.method !== "POST") return reply({ error: "method" }, 405);
     try {
       const ip = request.headers.get("CF-Connecting-IP");
       if (!ip) return reply({ error: "client_ip" }, 400);
-      const rate = await env.SUBMISSIONS.limit({ key: campus ? "kampus/" + ip : ip });
+      const rate = await env.SUBMISSIONS.limit({ key: campus ? "campus/" + ip : ip });
       if (!rate.success) { headers.set("Retry-After", "60"); return reply({ error: "rate_limit" }, 429); }
       const body = await readInput(request, campus ? 2_000_000 : 8192);
       const input = campus ? campusIssue(body) : application(body);
@@ -174,7 +174,7 @@ export default {
       });
       if (!verification.ok) return reply({ error: "verification_unavailable" }, 503);
       const check = await verification.json() as { success?: boolean; hostname?: string; action?: string };
-      if (!check.success || check.action !== (campus ? "kampus" : "join") || !env.TURNSTILE_HOSTNAMES.split(",").includes(check.hostname || ""))
+      if (!check.success || check.action !== (campus ? "campus" : "join") || !env.TURNSTILE_HOSTNAMES.split(",").includes(check.hostname || ""))
         return reply({ error: "verification" }, 400);
       if ("title" in input) {
         const id = crypto.randomUUID();

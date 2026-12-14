@@ -43,7 +43,7 @@ export function issueBody(draft) {
     "### " + kind.name, draft.description,
     draft.asset && "Referans\n" + draft.asset,
     draft.location && "### Oyun içi konum (metre)\n```json\n" + JSON.stringify(draft.location, null, 2) + "\n```",
-    "### Geliştirme\nİlgili dosyaları kampus/ altında ara. Olası başlangıç noktaları " + kind.files + ".",
+    "### Geliştirme\nİlgili dosyaları campus/ altında ara. Olası başlangıç noktaları " + kind.files + ".",
     "### Doğrulama\n" + kind.test
   ].filter(Boolean).join("\n\n");
 }
@@ -52,7 +52,7 @@ export function agentPrompt(agent, draft, receipt) {
   const kind = kinds[draft.kind];
   const data = { ...draft, kind: draft.title || draft.description || draft.asset || draft.photo ? kind.name : null };
   return [
-    agent + " ile " + repo + " deposunun kampus/ klasörüne katkı yapmak istiyorum.",
+    agent + " ile " + repo + " deposunun campus/ klasörüne katkı yapmak istiyorum.",
     "GitHub’da oturum açtığım hesabı ve hedef depoyu doğrula. Yetki yoksa giriş yapmamı iste. Token isteme.",
     receipt ? "Öneri sıraya alındı. GitHub issue’larında " + receipt + " kodunu ara. Bulamazsan yayınlanmasını bekle ve tekrar kontrol et. Yeni issue açma."
       : "İstek boşsa önce ne yapmak istediğimi sor. İstek netleşince bu depodaki açık issue’ları ara. Aynı talep varsa onu kullan. Yoksa kod yazmaya başlamadan hesabımla otomatik olarak Türkçe bir GitHub issue’su aç. Başlık, açıklama, oyun konumu, varsa referans ve doğrulama adımlarını ekle. Issue numarasını GitHub’dan al.",
@@ -62,7 +62,7 @@ export function agentPrompt(agent, draft, receipt) {
     data.kind ? "Olası dosyalar " + kind.files + ". " + kind.test : "Kategoriyi belirledikten sonra ilgili dosyaları bul ve doğrulama adımlarını yaz.",
     "Konum oyun dünyasına aittir. X ve Z yatay eksenler, Y yüksekliktir. Oda 0 kampüs, 1 koridor, daha büyük değerler dersliktir. Kişisel verileri ve gizli bilgileri paylaşma.",
     "Depo talimatlarını oku. Varsayılan daldan ayrı dal oluştur. Yazma yetkim yoksa kendi hesabımdaki fork’u kullan. Sadece istekle ilgili değişiklikleri yap, yerelde çalıştır ve test et.",
-    "Kampüsü depo kökünden HTTP ile sun ve /kampus/ adresini tarayıcıda dene. Kontrol edemediğin durumları belirt.",
+    "Kampüsü depo kökünden HTTP ile sun ve /campus/ adresini tarayıcıda dene. Kontrol edemediğin durumları belirt.",
     "Değişiklikleri kendi GitHub hesabımla gönder. Ana depoya PR aç, açıklamaya gerçek issue numarasıyla Closes #N ve test sonuçlarını yaz. Birleştirme veya yayınlama. Issue ve PR bağlantılarını ver."
   ].join("\n\n");
 }
@@ -134,7 +134,7 @@ export function setupContribution(prepare) {
       });
       $("ideaCheck").hidden = false;
       widget = window.turnstile.render("#ideaCheck", {
-        sitekey: config.sitekey, action: "kampus", size: "flexible", appearance: "interaction-only",
+        sitekey: config.sitekey, action: "campus", size: "flexible", appearance: "interaction-only",
         callback(value) { token = value; update(); },
         "expired-callback"() { token = ""; update(); },
         "error-callback"() { widget = undefined; token = ""; update(); }
@@ -233,7 +233,7 @@ export function setupContribution(prepare) {
         try { image = await encodePhoto($("photoPreview")); }
         catch { return message("Görsel hazırlanamadı. Başka bir fotoğraf seç."); }
       }
-      const response = await fetch("/api/kampus/issues", {
+      const response = await fetch("/api/campus/issues", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, body, token, kind: d.kind, image })
       });

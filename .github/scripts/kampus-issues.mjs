@@ -1,7 +1,7 @@
-import { cleanText, formatIssue } from "../../kampus/issue-format.js";
+import { cleanText, formatIssue } from "../../campus/issue-format.js";
 import { createHash } from "node:crypto";
 
-const queue = "https://akdenizos.org/api/kampus/queue";
+const queue = "https://akdenizos.org/api/campus/queue";
 const repo = "AkdenizOS/AkdenizOS.github.io";
 const api = "https://api.github.com/repos/" + repo;
 const issues = api + "/issues";
