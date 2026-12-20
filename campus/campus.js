@@ -3,8 +3,8 @@ import { bounds, edge, inside, rayHit, triangles } from "./campus-geometry.js";
 import { gates } from "./gates.js";
 import { teknokent } from "./teknokent.js";
 import { olbia, channel, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
-import { buildingModel, plazaProps, plazaDetails } from "./campus-models.js";
-import { TAU } from "./world.js";
+import { buildingModel, plazaProps, plazaDetails, palm, lamps } from "./campus-models.js";
+import { TAU, pose, luminous } from "./world.js";
 import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
 const { abs, hypot, cos, sin, atan2, PI } = Math;
 
@@ -506,6 +506,10 @@ function trees(i, j) {
 function vegetation(m, i, j, close, fixtures) {
   if (fixtures) for (const item of fixtures) item.build(m, item.x, item.z);
   for (const { x, z, h, style } of trees(i, j)) {
+    if (close && style > 0.91) {
+      m.at(pose(x, 0.78, z, h), () => palm(m, h, 14));
+      continue;
+    }
     const pine = style < 0.32,
       w = h * (pine ? 0.16 : 0.34),
       y = 0.94;
@@ -529,7 +533,9 @@ function vegetation(m, i, j, close, fixtures) {
         z,
         [
           [0, h * 0.21],
-          [w, h * 0.31],
+          [w * 1.2, h * 0.31],
+          [w * 0.63, h * 0.49],
+          [w * 0.94, h * 0.50],
           [0, h]
         ],
         7
@@ -603,7 +609,7 @@ function lamp(m, x, z) {
     5
   );
   m.lathe(
-    0xffebb5,
+    luminous(0xffebb5),
     x,
     6.8,
     z,
@@ -654,6 +660,21 @@ export function campus(r) {
   const facultyDraw = faculty(r),
     plaza = r.mesh(plazaDetails);
   const street = streetGrid();
+  let litX = Infinity, litZ = Infinity;
+  function nearbyLights(x, z) {
+    if (hypot(x - litX, z - litZ) < 3) return;
+    litX = x;
+    litZ = z;
+    const nearby = lamps.slice();
+    const u = Math.floor(x / cell), v = Math.floor(z / cell);
+    for (let i = u - 1; i <= u + 1; i++)
+      for (let j = v - 1; j <= v + 1; j++)
+        for (const item of street.get(key(i, j)) || [])
+          if (item.build === lamp) nearby.push([item.x, item.z]);
+    const distance = ([a, b]) => (a - x) ** 2 + (b - z) ** 2;
+    nearby.sort((a, b) => distance(a) - distance(b));
+    for (let i = 0; i < 4; i++) r.lamps.set(nearby[i], i * 2);
+  }
   const pavement = roadGrid();
   const land = r.mesh((m) => {
     terrain(m);
@@ -677,7 +698,8 @@ export function campus(r) {
     item.mesh(undefined, kind, kind === 4);
     return true;
   }
-  function outdoor({ x, z }) {
+  function outdoor({ x, z }, lighting) {
+    if (lighting && !r.lightweight()) nearbyLights(x, z);
     frame++;
     budget = performance.now() + 3;
     const light = r.lightweight();

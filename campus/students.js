@@ -496,18 +496,20 @@ export function students(r) {
     const { id, x, y, z, yaw, step, jump, seat, study, wave } = p;
     const fishing = p.rod && !seat && !study;
     const rise = p.rod === 3 ? clamp((t - p.caught) / 0.86, 0, 1) : 0;
-    if (!outfits.has(id)) outfits.set(id, outfit(r, id));
+    const slot = p.outfit ?? id;
+    if (!outfits.has(slot)) outfits.set(slot, outfit(r, slot));
     if (p.vehicle) {
       drive ??= rider(r);
-      return drive(p, outfits.get(id), t);
+      return drive(p, outfits.get(slot), t);
     }
-    const { torso, head, upperArm, forearm, thigh, shin, shoe, scale, commuter } = outfits.get(id);
+    const { torso, head, upperArm, forearm, thigh, shin, shoe, scale, commuter } = outfits.get(slot);
     const lift = clamp(jump * 3, 0, 1);
     const run = seat ? 0 : p.run * (1 - lift),
       sprint = run * p.sprint,
       landing = seat ? 0 : p.landing;
     const stride = sin(step) * run;
-    const hipHeight = seat ? 0.65 : 0.934 - 0.023 * run - 0.092 * stride * stride - 0.105 * landing;
+    const bank = p.bank || 0;
+    const hipHeight = seat ? 0.65 : 0.934 - 0.023 * run - (0.064 + sprint * 0.04) * stride * stride - 0.155 * landing;
     const hip = pose(x, y + jump + hipHeight * scale, z, yaw, 0, 0, scale);
     const chest = multiply(
       hip,
@@ -516,8 +518,8 @@ export function students(r) {
         0.004 * sin(t * 2.51 + id),
         seat ? 0.074 : 0,
         (0.105 + 0.055 * sprint) * stride,
-        (commuter ? 0.13 : 0) + run * 0.09 + sprint * 0.14 + 0.16 * landing + (study ? 0.08 : 0),
-        0.04 * cos(step) * run
+        (commuter ? 0.13 : 0) + run * 0.09 + sprint * 0.14 + 0.23 * landing - 0.1 * lift + (study ? 0.08 : 0),
+        0.04 * cos(step) * run - bank * 0.16
       )
     );
     torso(chest);
@@ -527,7 +529,7 @@ export function students(r) {
         0,
         0.552,
         0.021,
-        study ? 0 : 0.135 * sin(t * 1.12 + id) * (1 - run),
+        study ? 0 : bank * 0.29 + 0.135 * sin(t * 1.12 + id) * (1 - run),
         study ? 0.42 : -run * 0.075 - sprint * 0.095,
         0.022 * cos(t * 1.67 + id)
       )
@@ -569,7 +571,7 @@ export function students(r) {
                 : -1.54 - 0.38 * rise
               : seat
                 ? -0.79
-                : -0.19 - 0.46 * run - 0.65 * sprint - 0.55 * lift;
+                : -0.19 - 0.46 * run - 0.65 * sprint - (0.58 + 0.23 * d) * lift;
         const elbow = multiply(
           shoulder,
           pose(0, -0.293, 0, holding ? -d * 0.286 : 0, bend, waving ? 0.78 + 0.28 * sin(11 * t) : 0)

@@ -54,7 +54,8 @@ function activity(data) {
   const ready = data.ready ?? 0;
   if (!Number.isSafeInteger(ready) || ready < 0 || ready % MINUTE ||
       ready > Date.now() + MINUTE + 5000 || (data.mode === "focus" && ready)) return;
-  return { alias: playerName(data.alias), rounds: data.rounds, mode: data.mode, span: data.span, until: data.until, ready };
+  const outfit = [0, 1, 2, 6].includes(data.outfit) ? data.outfit : null;
+  return { outfit, alias: playerName(data.alias), rounds: data.rounds, mode: data.mode, span: data.span, until: data.until, ready };
 }
 
 function boat(data) {

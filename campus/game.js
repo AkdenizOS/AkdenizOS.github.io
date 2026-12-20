@@ -1,4 +1,5 @@
 import { renderer, clamp, TAU } from "./world.js";
+import { setupExploration, skyLight } from "./explore.js";
 import { setupMapOverlay } from "./campus-map.js";
 import { cafeSeats, inMarket } from "./olbia.js";
 import { driveStep, rigs, vehicles } from "./vehicles.js";
@@ -75,6 +76,8 @@ export function walkStep(p, dt, dx, dz, angle, fast) {
   }
   const distance = hypot(u - p.x, v - p.z);
   const heading = distance > 0.001 ? atan2(u - p.x, v - p.z) : atan2(x, z);
+  const bend = strength ? sin(heading - p.yaw) * Math.min(1, distance / dt / 5) : 0;
+  p.bank = toward(p.bank || 0, bend, 1 - Math.exp(-dt * 12));
   if (strength) p.yaw = turn(p.yaw, heading, 1 - Math.exp(-dt * 17)) % TAU;
   gait(p, distance, dt);
   p.x = u;
@@ -134,6 +137,8 @@ export function followRoute(p, dt, listener, random = Math.random) {
 
 export function createGame(events) {
   const canvas = $("#water");
+  const explore = setupExploration(events, resetInput, canvas);
+  let strideZoom = 0, driftX = 0, driftZ = 0, hour = 0, minute = -1;
   const keys = new Set(),
     taps = new Set(),
     players = new Map();
@@ -268,6 +273,11 @@ export function createGame(events) {
     $("#stick i").style.transform = "";
   }
   function resetInput() {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    resetMotion();
+  }
+  function resetMotion() {
+    driftX = driftZ = strideZoom = player.bank = 0;
     releaseControls();
     player.speed = player.dive = player.steer = player.vx = player.vz = 0;
     player.braking = player.reversing = false;
@@ -277,7 +287,7 @@ export function createGame(events) {
       events.hint("Önce araçtan in.");
       return false;
     }
-    resetInput();
+    resetMotion();
     near = seatView = null;
     if (room) {
       for (const offset of [0, -1.1, 1.1, -2.2, 2.2, -3.3, 3.3]) {
@@ -405,7 +415,7 @@ export function createGame(events) {
     for (const b of boats) {
       if (b.id === me) {
         if (b.passenger !== player.passenger || b.driver !== player.driver) {
-          resetInput();
+          resetMotion();
           if (b.passenger) {
             player = character(me, b);
             angle = player.yaw - PI;
@@ -433,6 +443,7 @@ export function createGame(events) {
       } else if (!players.has(b.id) || players.get(b.id) === player) players.set(b.id, character(b.id, b));
       const actor = players.get(b.id);
       actor.target = b;
+      actor.outfit = b.outfit;
       actor.passenger = b.passenger;
       actor.driver = b.driver;
       actor.riders = 0;
@@ -444,6 +455,27 @@ export function createGame(events) {
   function wave(id) {
     const p = players.get(id);
     if (p) p.waveUntil = elapsed + 1.65;
+  }
+  function highFive(id) {
+    const sender = players.get(id);
+    if (!sender || sender.room !== player.room || sender.vehicle || player.vehicle) return;
+    wave(id);
+    const now = performance.now();
+    if (sender !== player && hypot(sender.x - player.x, sender.z - player.z) > 5) return;
+    sender.fiveUntil = now + 5000;
+    for (const other of players.values()) {
+      if (other === player || (sender !== player && other !== sender) || other.room !== player.room || other.vehicle ||
+          hypot(other.x - player.x, other.z - player.z) > 5) continue;
+      if (player.fiveUntil > now && other.fiveUntil > now) {
+        other.fiveUntil = player.fiveUntil = 0;
+        wave(other.id);
+        wave(player.id);
+        events.hint(events.nameOf(other.id) + " ile beşlik çaktın! 🙌");
+        explore.discover("five");
+        return;
+      }
+      if (sender === other) events.hint("Beşlik için 5 saniye içinde 🙌 gönder!");
+    }
   }
   function greet() {
     if (!near?.route || player.vehicle) return events.greet();
@@ -462,6 +494,7 @@ export function createGame(events) {
       player.rod = 3;
       player.caught = elapsed;
       fishCount++;
+      explore.discover("fish");
       const kind = ["Çipura", "Levrek", "Barbun", "Kefal", "Altın orfoz"][Math.floor(Math.random() ** 1.4 * 5)];
       events.tone("fish", 490, 1190, 0.35);
       events.hint(kind + " yakaladın! · Toplam " + fishCount + " balık");
@@ -568,7 +601,7 @@ export function createGame(events) {
       return [
         room ? "Sıraya otur" : seat.table ? "Masaya otur" : "Banka otur",
         () => {
-          resetInput();
+          resetMotion();
           player.jump = player.vy = player.landing = 0;
           const { x, z, yaw, table } = seat;
           Object.assign(player, { x, z, yaw, seat, run: 0 });
@@ -633,6 +666,7 @@ export function createGame(events) {
       return;
     }
     if (e.key === "Escape") {
+      if (document.pointerLockElement === canvas) return document.exitPointerLock();
       if (!garage.hidden) return toggleGarage(false);
       events.escape();
       return;
@@ -650,6 +684,12 @@ export function createGame(events) {
     }
     if (e.repeat) return;
     switch (e.code) {
+      case "KeyB":
+        if (!player.room) $("#journey").click();
+        break;
+      case "KeyL":
+        explore.freeLook();
+        break;
       case "KeyH":
         honk();
         break;
@@ -708,6 +748,7 @@ export function createGame(events) {
   const heldAtChat = new Set();
   window.addEventListener("keyup", e => heldAtChat.delete(e.code));
   chatInput.addEventListener("focus", () => {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
     for (const code of Object.keys(mappings)) if (keys.has(mappings[code])) heldAtChat.add(code);
     if (keys.has("brake")) heldAtChat.add("Space");
     releaseControls();
@@ -738,9 +779,13 @@ export function createGame(events) {
   };
   jumpButton.onlostpointercapture = () => keys.delete("brake");
   $("#prompt").onclick = interact;
+  canvas.onclick = (e) => {
+    if (e.pointerType === "mouse" && canvas.requestPointerLock && !document.pointerLockElement)
+      explore.freeLook();
+  };
   canvas.ondblclick = center;
   canvas.onpointerdown = (e) => {
-    if (look) return;
+    if (look || document.pointerLockElement === canvas) return;
     canvas.focus();
     toggleGarage(false);
     events.clear();
@@ -748,10 +793,12 @@ export function createGame(events) {
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
-    if (look?.id !== e.pointerId) return;
+    const locked = document.pointerLockElement === canvas;
+    if (!locked && look?.id !== e.pointerId) return;
     seatView = null;
-    angle -= (e.clientX - look.x) * 0.006;
-    pitch = clamp(pitch + (e.clientY - look.y) * 0.004, 0.04, 1.13);
+    angle -= (locked ? e.movementX : e.clientX - look.x) * 0.006;
+    pitch = clamp(pitch + (locked ? e.movementY : e.clientY - look.y) * 0.004, 0.04, 1.13);
+    if (locked) return;
     look.x = e.clientX;
     look.y = e.clientY;
   };
@@ -788,6 +835,7 @@ export function createGame(events) {
     rideButton = $("#ride");
   const labels = ["Yürü", "Scooter", "Motosiklet", "Otomobil"];
   function toggleGarage(open) {
+    if (open && document.pointerLockElement === canvas) document.exitPointerLock();
     garage.hidden = !open;
     rideButton.setAttribute("aria-expanded", String(open));
     if (open)
@@ -801,7 +849,7 @@ export function createGame(events) {
       if (!vehicle) events.unboard();
       return;
     }
-    resetInput();
+    resetMotion();
     canvas.focus({ preventScroll: true });
     if (player.room) return;
     const leaving = vehicle && !player.vehicle && hypot(player.x, player.z - 12) < 3 && cos(angle) > 0.7;
@@ -828,7 +876,7 @@ export function createGame(events) {
     brakeTime = Math.max(0, brakeTime - dt);
     const hit = driveStep(p, dt, -clamp(dz, -1, 1), -clamp(dx, -1, 1), braking, canDrive);
     if (hit && Math.abs(hit.x) < 18 && hit.z < -4 && hit.z > -32) return ride(0);
-    if (!look && Math.abs(p.speed) > 0.1) {
+    if (!look && document.pointerLockElement !== canvas && Math.abs(p.speed) > 0.1) {
       const lead = reduced.matches ? 0 : clamp(p.speed * 0.012, -0.08, 0.16) * p.steer;
       angle = turn(angle, p.yaw - PI + lead, 1 - Math.exp(-dt * 8));
     }
@@ -895,14 +943,19 @@ export function createGame(events) {
           clamp((cos(angle) - 0.5) * 2, 0, 1);
     const lift = approach * Math.min(1.03, zoom * 0.143);
     const atTable = player.seat?.table;
-    const target = [player.x, camY + (atTable ? 1.26 : 1.58) + lift + 0.21 * player.jump, player.z];
+    const follow = !reduced.matches && !player.room && !player.seat && !player.vehicle && !player.rod;
+    const blend = 1 - Math.exp(-dt * 8);
+    strideZoom = follow ? toward(strideZoom, player.sprint, blend) : 0;
+    driftX = follow ? toward(driftX, player.vx * 0.046, blend) : 0;
+    driftZ = follow ? toward(driftZ, player.vz * 0.046, blend) : 0;
+    const target = [player.x, camY + (atTable ? 1.26 : 1.58) + lift + 0.29 * player.jump - (follow ? 0.06 * player.landing : 0), player.z];
     const wide = approach * clamp((6 - player.z) / 11, 0, 1);
     let tilt =
       (atTable && seatView != null ? 0.67 : pitch) - approach * (0.38 + clamp((12 - player.z) * 0.013, 0, 0.23));
-    const parking = player.vehicle === 3 && player.reversing && !look && !reduced.matches;
+    const parking = player.vehicle === 3 && player.reversing && !look && document.pointerLockElement !== canvas && !reduced.matches;
     if (parking) tilt = Math.max(tilt, 0.73);
     const length = atTable ? zoom * 0.79 : parking ? Math.max(zoom, 11) :
-      zoom + (player.vehicle ? 1.4 + Math.abs(player.speed) * 0.045 : 0);
+      zoom + strideZoom * 0.55 + (player.vehicle ? 1.4 + Math.abs(player.speed) * 0.045 : 0);
     arm = toward(arm, length, 1 - Math.exp(-dt * 4));
     let obstruction = -PI / 2,
       reach = arm;
@@ -925,12 +978,12 @@ export function createGame(events) {
     const ahead = reach * clamp((obstruction - 0.78) * 0.28, 0, 0.21);
     r.camera(
       [
-        player.x + reach * cos(t) * sin(angle) + (player.rod ? 1.15 * cos(angle) : 0),
+        player.x - driftX + reach * cos(t) * sin(angle) + (player.rod ? 1.15 * cos(angle) : 0),
         target[1] + reach * sin(t),
-        player.z + reach * cos(t) * cos(angle) - (player.rod ? 1.15 * sin(angle) : 0)
+        player.z - driftZ + reach * cos(t) * cos(angle) - (player.rod ? 1.15 * sin(angle) : 0)
       ],
       target,
-      wide,
+      Math.min(1, wide + strideZoom * 0.27),
       atTable && seatView != null
         ? [atTable.x, target[1], atTable.z]
         : [target[0] - ahead * sin(angle), target[1], target[2] - ahead * cos(angle)]
@@ -1003,7 +1056,7 @@ export function createGame(events) {
       p.dive = d.dive;
       p.braking = d.braking;
       p.jump = p.rod = p.room = 0;
-      if (p === player && !look) angle = turn(angle, d.yaw - PI, 1 - Math.exp(-dt * 8));
+      if (p === player && !look && document.pointerLockElement !== canvas) angle = turn(angle, d.yaw - PI, 1 - Math.exp(-dt * 8));
     }
   }
   function drawActors(dt) {
@@ -1032,6 +1085,7 @@ export function createGame(events) {
       p.study = !!p.room && b?.mode === "focus" && b.until > now && p.run < 0.2;
       p.wave = p.waveUntil > elapsed;
       if (p.vehicle && !p.passenger) rides(p, p === player ? canDrive : null);
+      if (p === player) p.outfit = explore.outfit();
       const face = models(p, elapsed);
       const tag = events.tag(p.id);
       if (tag && p !== player && (p.passenger || player.driver === p.id)) setHidden(tag, true);
@@ -1099,14 +1153,18 @@ export function createGame(events) {
           : " · M ile ders seç");
     } else if (room === 1) {
       title = "Mühendislik Fakültesi";
+      explore.discover("hall");
       info = "Kapıya yaklaş ve E ile gir";
     } else if (hypot(x, z) > 35) {
       if (elapsed >= nextStopCheck) {
         const [stop, d] = nearestStop(x, z);
         currentStop = d < 72 ? stop : null;
+        if (d < 22) explore.discover(stop.name);
         nextStopCheck = elapsed + 0.5;
       }
       title = currentStop?.name || "";
+      if (title === "Olbia Çarşısı") info = "Kafelerde boş bir masa bulup oturabilirsin.";
+      if (title === "Üniversite Göleti") info = "Kıyıya yaklaş ve oltanı at.";
     }
     setHidden(banner, !title);
     if (banner.firstElementChild.textContent !== title) banner.firstElementChild.textContent = title;
@@ -1128,13 +1186,20 @@ export function createGame(events) {
     updatePeers(dt);
     if (!document.hidden && document.hasFocus()) gameAudio(player, dt);
     camera(dt);
+    const tick = Math.floor(Date.now() / 60000);
+    if (tick !== minute) {
+      minute = tick;
+      const date = new Date();
+      hour = date.getHours() + date.getMinutes() / 60;
+    }
+    const lighting = player.room ? 0 : skyLight(explore.sky.value, hour);
     const ambient = reduced.matches ? 0 : elapsed;
     if (player.room) interiorDraw(player.room, rooms[player.room - 2]?.level);
-    else world.outdoor(player);
+    else world.outdoor(player, lighting);
     drawActors(dt);
-    updateMapOverlay(player);
+    updateMapOverlay(player, lighting, angle + PI);
     locationInfo(player.vehicle && player.speed ? Math.abs(player.travel - travel) * 1000 / ms : 0);
-    r.paint(ambient);
+    r.paint(ambient, lighting);
   }
   function locationCourse() {
     return rooms[player.room - 2]?.name;
@@ -1145,6 +1210,8 @@ export function createGame(events) {
     roster,
     wave,
     greet,
+    highFive,
+    outfit: explore.outfit,
     refresh,
     visit,
     travel,

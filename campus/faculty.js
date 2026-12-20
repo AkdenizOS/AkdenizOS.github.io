@@ -1,4 +1,4 @@
-import { clamp, pose } from "./world.js";
+import { clamp, pose, luminous } from "./world.js";
 
 // All dimensions in scene metres. The same stair profile drives geometry and movement.
 const base = 1.02,
@@ -161,8 +161,8 @@ function roofSign(m) {
   }
   m.box(iron, 0, 14.96, z - 0.13, 14.85, 0.048, 0.05);
   m.box(iron, 0, 16.41, z - 0.13, 6.36, 0.044, 0.05);
-  letters(m, "MUSTAFA SAK", 0, 16.46, z, 6.7, 0.7, 0x841b30);
-  letters(m, "MÜHENDİSLİK FAKÜLTESİ", 0, 15.02, z, 15.85, 0.92, 0x841b30);
+  letters(m, "MUSTAFA SAK", 0, 16.46, z, 6.7, 0.7, luminous(0x841b30));
+  letters(m, "MÜHENDİSLİK FAKÜLTESİ", 0, 15.02, z, 15.85, 0.92, luminous(0x841b30));
 }
 
 const tableLength = 2.64,
@@ -488,6 +488,7 @@ function curtain(m, glass, detail) {
 }
 
 function windowBay(m, x, y, shade, detail) {
+  const paneColor = Math.sin(x * 17 + y * 7) > 0.15 ? luminous : color => color;
   const w = 1.42,
     h = 1.66;
   m.box(trim, x, y, 0.05, w + 0.17, h + 0.16, 0.11);
@@ -496,13 +497,13 @@ function windowBay(m, x, y, shade, detail) {
     // Planar frames keep the exterior elevations inexpensive at a distance.
     const pane = (color, a, b, depth, w, h) =>
       m.face(color, [a - w, b - h, depth], [a + w, b - h, depth], [a + w, b + h, depth], [a - w, b + h, depth]);
-    pane(0x4a6270, x, y, 0.145, 0.65, 0.75);
+    pane(paneColor(0x4a6270), x, y, 0.145, 0.65, 0.75);
     pane(ivory, x, y, 0.158, 0.034, 0.76);
     pane(ivory, x, y + 0.16, 0.16, 0.65, 0.034);
     return;
   }
-  m.box(0x3e515a, x, y + 0.06, 0.15, w - 0.1, h - 0.15, 0.038);
-  m.box(0x546974, x, y - 0.3, 0.18, w - 0.15, 0.83, 0.04);
+  m.box(paneColor(0x3e515a), x, y + 0.06, 0.15, w - 0.1, h - 0.15, 0.038);
+  m.box(paneColor(0x546974), x, y - 0.3, 0.18, w - 0.15, 0.83, 0.04);
   for (const d of [-1, 1]) {
     m.box(ivory, x + d * 0.652, y, 0.2, 0.055, h - 0.06, 0.072);
     m.box(ivory, x, y + d * 0.76, 0.2, w - 0.06, 0.061, 0.07);

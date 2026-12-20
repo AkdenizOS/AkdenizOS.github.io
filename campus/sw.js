@@ -2,7 +2,7 @@ const cacheName = "akdenizos-odak";
 const files = [
   "./", "./index.html", "./style.css", "./app.js", "./timer.js", "./room.js", "./audio.js",
   "./cove.css", "./minimap.css", "./cove.js", "./contribute.js", "./issue-format.js", "./fleet.js", "./world.js", "./campus.js", "./campus-data.js", "./campus-geometry.js",
-  "./campus-models.js", "./campus-map.js", "./gates.js", "./students.js", "./vehicles.js", "./olbia.js", "./teknokent.js", "./classrooms.js", "./interior.js", "./faculty.js", "./game.js",
+  "./campus-models.js", "./campus-map.js", "./gates.js", "./students.js", "./vehicles.js", "./olbia.js", "./teknokent.js", "./classrooms.js", "./interior.js", "./faculty.js", "./game.js", "./explore.js",
   "./assets/mark.svg", "./assets/lora.woff2", "./assets/manrope.woff2", "./assets/yelken.svg",
   "./assets/kiyi.webp", "./assets/gece.webp", "./assets/kiyi-dikey.webp", "./assets/gece-dikey.webp"
 ];

@@ -1,4 +1,4 @@
-import { pose, clamp, TAU } from "./world.js";
+import { pose, clamp, TAU, luminous } from "./world.js";
 import { bounds, triangles } from "./campus-geometry.js";
 
 const { cos, sin, PI, hypot, round, atan2 } = Math;
@@ -14,7 +14,7 @@ const roof = 0x989a9c,
 const wood = 0x865034,
   timber = 0xab7249,
   slate = 0x354959;
-const glass = [0x456576, 0x3c5565, 0x507184, 0x345766, 0x5c8086];
+const glass = [0x456576, luminous(0x3c5565), 0x507184, 0x345766, luminous(0x5c8086)];
 
 function panel(m, color, x, y, z, w, h) {
   const l = x - w / 2,
@@ -503,7 +503,7 @@ function mosque(m, b, detail) {
 }
 
 // Keep the approach between the front steps and the roundabout open.
-const lamps = [
+export const lamps = [
   [-9.2, 2.8],
   [9.4, 2.8],
   [-15, 13.6],
@@ -608,7 +608,7 @@ function lamp(m) {
     7
   );
   m.lathe(
-    0xffebc6,
+    luminous(0xffebc6),
     0,
     3.84,
     0,
@@ -756,8 +756,17 @@ function garden(m, r, i) {
     }
   }
   if (i === 1 || i === 2) {
-    const h = i === 1 ? 3.75 : 5.35;
-    palm(m, h, 19);
+    const h = i === 1 ? 5.2 : 6.15;
+    palm(m, h, 27);
+    for (let j = 0; j < 16; j++) {
+      const a = j * 2.4, radius = 0.53 + 0.18 * sin(j);
+      const x = radius * cos(a), z = radius * sin(a), y = 0.75 + 0.31 * cos(j * 3.7);
+      m.ball(0x387344, x, y, z, 0.44, 0.38, 0.39, 5);
+      for (let k = 0; k < 6; k++) {
+        const u = x + 0.37 * cos(k), v = z + 0.37 * sin(k);
+        m.ball(k % 2 ? 0xda236f : 0xf45193, u, y + 0.18 + 0.11 * sin(k * 3), v, 0.125, 0.12, 0.15, 4);
+      }
+    }
   } else {
     m.lathe(
       wood,

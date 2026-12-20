@@ -265,6 +265,7 @@ export function setupMapOverlay(players, nameOf) {
   map.innerHTML = `
     <span class="streets">
       <canvas width="960" height="640"></canvas>
+      <span class="sight" aria-hidden="true"></span>
       <span class="miniPeers" aria-hidden="true"></span>
       <svg class="heading" viewBox="0 0 32 32" aria-hidden="true">
         <path d="M16 2 29 28 16 22 3 28Z"/>
@@ -285,10 +286,10 @@ export function setupMapOverlay(players, nameOf) {
   document.querySelector("#cove").append(map);
   const canvas = map.querySelector("canvas"), ctx = canvas.getContext("2d");
   const miniLayer = playerLayer(map.querySelector(".miniPeers"));
-  const heading = map.querySelector(".heading"), time = map.querySelector("time");
+  const sight = map.querySelector(".sight"), heading = map.querySelector(".heading"), time = map.querySelector("time");
   const small = matchMedia("(max-width:900px), (max-height:580px), (pointer:coarse)");
-  let tileX, tileZ, x, z, yaw, minute, last = -Infinity;
-  return (p) => {
+  let tileX, tileZ, x, z, yaw, view, minute, last = -Infinity;
+  return (p, lighting, cameraYaw) => {
     const hide = !!p.room || small.matches;
     if (map.hidden !== hide) {
       map.hidden = hide;
@@ -306,11 +307,15 @@ export function setupMapOverlay(players, nameOf) {
       fullLayer(p, players, west, north, width, height);
     }
     if (hide) return;
+    if (view !== cameraYaw) {
+      view = cameraYaw;
+      sight.style.transform = `translate(-50%, -50%) rotate(${Math.PI / 2 - view}rad)`;
+    }
+    map.classList.toggle("night", lighting >= 1.5);
     const tick = Math.floor(Date.now() / 60000);
     if (tick !== minute) {
       minute = tick;
       const date = new Date();
-      map.classList.toggle("night", date.getHours() < 6 || date.getHours() >= 19);
       time.textContent = date.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
     }
     const w = 160, h = w * canvas.height / canvas.width;

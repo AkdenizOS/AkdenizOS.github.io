@@ -75,6 +75,8 @@ function view(eye, back) {
 }
 
 // Keep position and flat normal at full precision, then four normalized colour bytes.
+// The fourth byte tags lit glass without a separate mesh or draw call.
+export const luminous = color => color | 0x01000000;
 const stride = 28;
 export class Mesh {
   vertices = new Float32Array(7 * 128);
@@ -110,7 +112,7 @@ export class Mesh {
       this.bytes[c] = color >> 16;
       this.bytes[c + 1] = color >> 8;
       this.bytes[c + 2] = color;
-      this.bytes[c + 3] = 255;
+      this.bytes[c + 3] = color >>> 24 ? 0 : 255;
       this.minX = Math.min(this.minX, v[0]);
       this.maxX = Math.max(this.maxX, v[0]);
       this.minZ = Math.min(this.minZ, v[2]);
@@ -193,12 +195,13 @@ export class Mesh {
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
-layout(location=2) in vec3 color;
+layout(location=2) in vec4 color;
 uniform mat4 vp, model;
 out vec3 p, n, tint;
+out float glow;
 void main(){
   p=(model*vec4(position,1.)).xyz;
-  n=mat3(model)*normal; tint=color;
+  n=mat3(model)*normal; tint=color.rgb; glow=1.-color.a;
   gl_Position=vp*vec4(p,1.);
 }`;
 const fadeRadius = 1.78;
@@ -206,6 +209,9 @@ const fragment = (kind) => `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
 in vec3 p,n,tint;
+in float glow;
+uniform float skyLight;
+uniform vec2 lamps[4];
 uniform sampler2DShadow shade;
 uniform sampler2D clouds;
 uniform mat4 lightVP;
@@ -235,16 +241,27 @@ void main(){
   float dist=length(p-eye);
   vec3 ray=(p-eye)/dist;
   vec3 sun=normalize(vec3(-.55,1.,.46));
-  vec3 air=vec3(.80,.916,.97);
+  float dusk=1.-abs(skyLight-1.);
+  float night=max(0.,skyLight-1.);
+  vec3 air=mix(vec3(.80,.916,.97),vec3(1.,.67,.43),dusk);
+  air=mix(air,vec3(.13,.20,.34),night);
   vec3 c=tint;
   if(kind==2){
-    c=mix(air,vec3(.155,.552,.944),smoothstep(-.09,.54,ray.y));
+    vec3 zenith=mix(vec3(.155,.552,.944),vec3(.37,.37,.69),dusk);
+    zenith=mix(zenith,vec3(.028,.052,.15),night);
+    c=mix(air,zenith,smoothstep(-.09,.54,ray.y));
     vec2 uv=(ray.xz/(.27+max(0.,ray.y))*4.4+time*vec2(.014,.006))/256.;
     float cloud=.52*texture(clouds,uv).r+.26*texture(clouds,uv*2.3).r
                +.14*texture(clouds,uv*5.7).r+.08*texture(clouds,uv*14.6).r;
     vec3 white=mix(vec3(.69,.81,.98),vec3(1.,.99,.98),smoothstep(.54,.80,cloud));
+    white=mix(white,vec3(1.,.65,.58),dusk);
+    white=mix(white,vec3(.14,.19,.32),night);
     c=mix(c,white,smoothstep(.47,.655,cloud)*smoothstep(.04,.25,ray.y));
-    c+=vec3(.35,.21,.09)*pow(max(0.,dot(ray,sun)),9.);
+    vec3 disc=normalize(mix(sun,vec3(-.55,.09,.46),dusk));
+    float facing=max(0.,dot(ray,disc));
+    c+=(vec3(.35,.21,.09)*(1.-night)+vec3(.06,.08,.14)*night)*pow(facing,9.);
+    c+=vec3(1.,.89,.65)*smoothstep(.99935,.9996,facing);
+    if(night>0. && ray.y>.08) c+=night*.6*step(.9984,hash(floor(vec2(atan(ray.x,ray.z),asin(ray.y))*430.)));
     frag=vec4(c,1.); return;
   }
   if(kind==1){
@@ -287,8 +304,25 @@ void main(){
     vec3 fill=mix(vec3(.65,.55,.55),vec3(.76,.85,1.),N.y*.5+.5);
     c=tint*(fill*.86+vec3(.595,.47,.27)*lit*light)+vec3(.046,.036,.051);
     c+=.07*pow(1.-abs(dot(N,ray)),4.)*light;
-    if(!lightweight && p.y<.96) c*=.86+.18*noise(p.xz*.19)+.11*noise(p.xz*2.);
+    if(!lightweight && p.y<1.06 && N.y>.92 && dist<70.){
+      float grain=.875+.15*noise(p.xz*.35)+.10*noise(p.xz*4.);
+      if(tint.r>.55 && p.y>1.) grain+=.085*(hash(floor(p.xz*1.7))-.5);
+      c*=mix(grain,1.,smoothstep(38.,70.,dist));
+    }
     c*=.86+.14*smoothstep(-.1,1.8,p.y);
+  }
+  if(skyLight>0.){
+    vec3 base=c;
+    c*=vec3(1.)+dusk*vec3(.08,-.16,-.29)-night*vec3(.72,.61,.42);
+    if(glow>.5) c=mix(c,vec3(1.,.81,.46),smoothstep(.45,1.3,skyLight));
+    if(p.y<5. && dist<55. && !lightweight){
+      float pool=0.;
+      for(int i=0;i<4;i++){
+        vec2 d=p.xz-lamps[i];
+        pool+=max(0.,1.-dot(d,d)/27.);
+      }
+      c+=base*vec3(.82,.52,.19)*pool*pool*smoothstep(.6,1.7,skyLight)*(1.-smoothstep(3.,5.,p.y));
+    }
   }
   float fog=1.-exp(-(lightweight ? .000105 : .000044)*dist*dist);
   frag=vec4(mix(c,air,fog),1.);
@@ -323,7 +357,7 @@ export function renderer(canvas) {
   );
   const locations = (pr) =>
     Object.fromEntries(
-      ["vp", "model", "time", "eye", "hero", "lightVP", "lightweight"].map((k) => [
+      ["vp", "model", "time", "eye", "hero", "lightVP", "lightweight", "skyLight", "lamps[0]"].map((k) => [
         k,
         gl.getUniformLocation(pr, k)
       ])
@@ -452,7 +486,8 @@ export function renderer(canvas) {
     const v = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
     return Math.abs(u) <= depth + radius * horizontal && Math.abs(v) <= depth + radius * vertical;
   }
-  function pass(shadow, time) {
+  const lamps = new Float32Array(8);
+  function pass(shadow, time, skyLight) {
     let loc = shadow ? sun : null;
     for (const call of calls) {
       if (shadow && !call.shadow) continue;
@@ -467,6 +502,8 @@ export function renderer(canvas) {
           gl.uniform3fv(loc.eye, eye);
           gl.uniform3fv(loc.hero, hero);
           gl.uniform1f(loc.time, time);
+          gl.uniform1f(loc.skyLight, skyLight);
+          if (skyLight > 0 && !light) gl.uniform2fv(loc["lamps[0]"], lamps);
         }
       }
       gl.uniformMatrix4fv(loc.model, false, call.transform);
@@ -474,7 +511,7 @@ export function renderer(canvas) {
       gl.drawElements(gl.TRIANGLES, call.count, call.type, 0);
     }
   }
-  function paint(time) {
+  function paint(time, skyLight = 0) {
     if (!light) {
       // Snap the shadow volume to a grid to keep nearby shadows steady while walking.
       lightVP = multiply(sunlight, pose(-Math.round(hero[0]/12)*12, 0, -Math.round(hero[2]/12)*12));
@@ -492,8 +529,8 @@ export function renderer(canvas) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     sky(pose(...eye), 2);
-    pass(false, time);
+    pass(false, time, skyLight);
     calls.length = 0;
   }
-  return { mesh, camera, paint, project, visible, eye: () => eye, setLightweight, lightweight: () => light };
+  return { mesh, lamps, camera, paint, project, visible, eye: () => eye, setLightweight, lightweight: () => light };
 }

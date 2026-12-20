@@ -11,7 +11,7 @@ const $ = selector => document.querySelector(selector);
 const harbor = $("#cove");
 const water = $("#water");
 const chat = $("#bayChat");
-const signals = ["👋", "👏", "☕", "🧡"];
+const signals = ["👋", "👏", "☕", "🧡", "🙌", "🎉"];
 
 async function channelCode() {
   if (location.hostname === "akdenizos.org") return "antalya";
@@ -71,7 +71,7 @@ export function setupCove(app) {
   const game = createGame({
     courses: app.courses, choose: app.selectCourse, openRooms: () => openAtlas(true),
     tag: id => sprites.get(id), nameOf,
-    hint, clear, interact: match, tone: app.tone,
+    hint, clear, sync, interact: match, tone: app.tone,
     chat() {
       if (live) $("#writeBay input").focus();
       else hint("Sohbet için kampüse bağlan.");
@@ -149,7 +149,7 @@ export function setupCove(app) {
 
   function activity() {
     const { mode, span, until } = app.getRound();
-    return { alias, rounds: app.getCount(), ready: boarding, mode: until ? (mode === "focus" ? "focus" : "rest") : "idle", span, until };
+    return { alias, outfit: game.outfit(), rounds: app.getCount(), ready: boarding, mode: until ? (mode === "focus" ? "focus" : "rest") : "idle", span, until };
   }
 
   function mine() {
@@ -209,6 +209,7 @@ export function setupCove(app) {
     if (text.includes("👋")) game.wave(id);
     if (harbor.hidden) return;
     if (matchMedia("(max-width:750px)").matches) hint("");
+    if (text === "🙌") game.highFive(id);
     const bubble = make("span", text.length > 32 ? text.slice(0, 30) + "…" : text);
     bubble.setAttribute("aria-hidden", "true");
     bubble.className = signals.includes(text) ? "signal" : "speech";
@@ -463,7 +464,9 @@ export function setupCove(app) {
         line("Yeniden bağlandın.");
       } else {
         line("Kampüse katıldın.");
-        if (!inside && $("#region").hidden) hint("Merdivenleri çık, kapıda E ile fakülteye gir.", 5000);
+        if (!inside && $("#region").hidden) hint($("#freeLook").hidden
+          ? "Mühendislik avlusu · Keşif defteri için pusulaya dokun."
+          : "Sahneye tıkla ve fareyle etrafına bak · Esc ile çık · B Keşif defteri", 5000);
       }
       sync();
     }
@@ -709,7 +712,7 @@ export function setupCove(app) {
   $("#signals").onclick = event => {
     if (event.target.matches("button")) {
       if (event.target.textContent === "👋") game.greet();
-      else say(event.target.textContent);
+      else if (!say(event.target.textContent) && !live) hint("Tepki göndermek için kampüse bağlan.");
       reactions(false);
       water.focus();
     }
