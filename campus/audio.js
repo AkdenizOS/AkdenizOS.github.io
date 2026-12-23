@@ -1,10 +1,19 @@
+import { hornSamples } from "./horns.js";
+import { powertrain } from "./powertrain.js";
+
 let context;
+let engineReady = false;
 let waves;
 let volume;
 
 export function unlock() {
   if (!window.AudioContext) return false;
-  context ??= new AudioContext();
+  if (!context) {
+    context = new AudioContext();
+    // Worklets need a secure context. Driving stays playable without engine sound elsewhere.
+    context.audioWorklet?.addModule(new URL("./engine-worklet.js", import.meta.url))
+      .then(() => { engineReady = true; }, console.warn);
+  }
   if (context.state === "suspended") context.resume();
   return true;
 }
@@ -113,12 +122,23 @@ export function gameTone(effect, start, end, duration) {
 
 export function horn(vehicle, gain = 1) {
   if (mutedEffects.has("horn") || !gameLevel || context?.state !== "running" || gain <= 0) return;
-  const level = .17 * Math.min(1, gain);
-  if (vehicle === 3) {
-    tone(408, 398, .23, level, .14);
-    tone(514, 501, .22, level * .75, .13);
-  } else if (vehicle === 2) tone(626, 607, .17, level, .1);
-  else if (vehicle === 1) tone(997, 984, .13, level * .75, .072);
+  const near = Math.min(1, gain);
+  const kind = "horn" + vehicle;
+  if (!sounds.has(kind)) {
+    const samples = hornSamples(vehicle, context.sampleRate);
+    const buffer = context.createBuffer(1, samples.length, context.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    sounds.set(kind, buffer);
+  }
+  const source = context.createBufferSource();
+  const haze = context.createBiquadFilter();
+  const level = context.createGain();
+  source.buffer = sounds.get(kind);
+  // Distance dulls a horn as well as quieting it.
+  haze.frequency.value = 1400 + 16000 * near;
+  level.gain.value = (vehicle === 1 ? .3 : .5) * near;
+  source.connect(haze).connect(level).connect(output());
+  source.start();
 }
 
 // Bake the soft impact, shoe scuff and brake hiss once. Each hit only needs a short source.
@@ -150,7 +170,7 @@ function contact(kind, rate, level) {
 function quietEngine() {
   if (!engine) return;
   engine.gain.gain.setTargetAtTime(0, context.currentTime, .018);
-  engine.source.stop(context.currentTime + .1);
+  engine.source.port.postMessage(context.currentTime + .15);
   engine = null;
 }
 
@@ -160,39 +180,39 @@ export function stopGameAudio() {
   bus = previousVehicle = previousFoot = previousLanding = braking = undefined;
 }
 
-function motor(vehicle, speed, dt) {
-  if (speed < .2) return quietEngine();
+function motor(vehicle, speed, dt, starting) {
+  if (!engineReady) return;
   if (!engine) {
-    const source = context.createOscillator();
+    const source = new AudioWorkletNode(context, "vehicle-engine", {
+      numberOfInputs: 0, outputChannelCount: [1], processorOptions: { vehicle }
+    });
     const gain = context.createGain();
-    if (vehicle !== 1) {
-      const harmonics = vehicle === 2 ? [0, .7, .3, .65, .15, .29] : [0, 1, .62, .18, .25];
-      source.setPeriodicWave(context.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
-    }
     gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, context.currentTime, .04);
     source.connect(gain).connect(output());
-    source.start();
-    engine = { source, gain, delay: 0, speed: -1 };
+    engine = { source, gain, delay: 0, step: powertrain(vehicle), flare: starting ? .45 : 0 };
   }
-  // Smooth pitch changes at audio rate, even when rendering at a low frame rate.
+  const { rpm, load } = engine.step(speed, dt);
+  engine.flare = Math.max(0, engine.flare - dt);
+  // Smooth changes at audio rate, even when rendering at a low frame rate.
   engine.delay -= dt;
-  if (engine.delay > 0 || speed === engine.speed) return;
+  if (engine.delay > 0) return;
   engine.delay = .04;
   const t = context.currentTime;
-  const pitch = vehicle === 1 ? 182 + 30 * speed : vehicle === 2 ? 63 + 6 * speed : 41 + 3 * speed;
-  const level = vehicle === 1 ? .024 + .002 * speed : .081 + .003 * speed;
-  if (engine.speed < 0) engine.source.frequency.value = pitch;
-  else engine.source.frequency.setTargetAtTime(pitch, t, .055);
-  engine.speed = speed;
-  engine.gain.gain.setTargetAtTime(level, t, .05);
+  const set = (name, value, time) => engine.source.parameters.get(name).setTargetAtTime(value, t, time);
+  // A fresh start revs past idle before settling.
+  set("rpm", engine.flare ? rpm * 1.9 : rpm, engine.flare ? .12 : .035);
+  set("load", engine.flare ? .5 : load, .04);
+  set("speed", speed, .05);
 }
 
 export function gameAudio(player, dt) {
   if (!gameLevel || context?.state !== "running") return;
   const { vehicle, speed, step, jump, landing, sprint, room, seat } = player;
+  const starting = previousVehicle !== undefined && vehicle !== previousVehicle;
   if (vehicle !== previousVehicle) {
     quietEngine();
-    if (previousVehicle !== undefined && !mutedEffects.has("doors")) {
+    if (starting && !mutedEffects.has("doors")) {
       contact("step", vehicle ? .71 : .92, .83);
       tone(vehicle ? 260 : 435, vehicle ? 435 : 260, .145, .085);
     }
@@ -203,7 +223,7 @@ export function gameAudio(player, dt) {
   const foot = Math.cos(step) < 0;
   if (vehicle) {
     const pace = Math.abs(speed);
-    if (!mutedEffects.has("engine")) motor(vehicle, pace, dt);
+    if (!mutedEffects.has("engine")) motor(vehicle, pace, dt, starting);
     if (player.braking && !braking && pace > 2 && !mutedEffects.has("brake")) contact("brake", .85 + pace * .015, .34);
     braking = player.braking;
   } else if (!seat && !jump) {
