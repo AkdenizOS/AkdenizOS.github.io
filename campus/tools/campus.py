@@ -1,0 +1,175 @@
+"""Build campus-data.js from an offline OSM XML extract. Requires Python 3.9+ and Shapely 2.
+
+curl -fL 'https://api.openstreetmap.org/api/0.6/map?bbox=30.6335,36.8855,30.6656,36.9018' -o /tmp/akdeniz.osm
+python3 tools/campus.py /tmp/akdeniz.osm
+"""
+import json
+import math
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from shapely import get_parts, line_merge, set_precision
+from shapely.geometry import LineString, MultiLineString, Point, Polygon
+
+# Equirectangular projection with WGS84 radii of curvature at the engineering forecourt.
+LAT, LON = 36.896638, 30.6500618
+e2 = 0.00669437999014
+q = 1 - e2 * math.sin(math.radians(LAT)) ** 2
+north = math.radians(6378137 * (1 - e2) / q ** 1.5)
+east = math.radians(6378137 * math.cos(math.radians(LAT)) / math.sqrt(q))
+WIDTHS = dict(service=5.5, residential=6.5, tertiary=8, tertiary_link=5.5,
+              path=1.8, footway=2.4, pedestrian=4, steps=3, track=3.5)
+AREA_TYPES = dict(wood="trees", scrub="trees", grassland="grass", grass="grass",
+                  park="grass", farmland="grass", orchard="trees", parking="parking",
+                  water="water", swimming_pool="water", pitch="pitch", track="track",
+                  outdoor_seating="plaza", pedestrian="plaza")
+
+# Turkish labels for mapped features, checked against the campus plan.
+# https://yapi.akdeniz.edu.tr/tr/kampus_vaziyet_plani-2270
+# https://ubf.akdeniz.edu.tr/tr/iletisim-3581
+# https://mimarlik.akdeniz.edu.tr/tr/duyuru/adres_degisikligi-5050
+# https://webis.akdeniz.edu.tr/uploads/1083/content/A%C3%9C_K%C4%B0DR_2024_M%C4%B0S%20%C3%A7%C4%B1kt%C4%B1s%C4%B1.pdf#page=29
+NAMES = {
+    975649274: "Mustafa Sak Mühendislik Fakültesi",
+    431245385: "İktisadi ve İdari Bilimler Fakültesi",
+    1148056555: "Spor Bilimleri Fakültesi",
+    -8838961: "Su Ürünleri Fakültesi",
+    431240548: "Uygulamalı Bilimler Fakültesi",
+    431240549: "Uygulamalı Bilimler Fakültesi",
+    748815725: "Antalya Devlet Konservatuvarı",
+    1148058460: "Mimarlık Fakültesi",
+    431240544: "Stadyum Tribünü",
+    431240535: "Kapalı Yüzme Havuzu",
+    405970561: "Teknik Bilimler MYO Endüstriyel Eğitim Laboratuvarları",
+    1215087883: "Tarım Alanları",
+    872720633: "Ziraat Fakültesi 4. Blok",
+    544101850: "Merkez Kütüphane",
+    260829535: "TÜBİTAK Ulusal Gözlemevi",
+    -9977179: "Eğitim Fakültesi",
+    -7773969: "Akdeniz Üniversitesi Hastanesi B Blok",
+    869138702: "Atatürk Konferans Salonu",
+    719567578: "İlahiyat Fakültesi",
+    431240533: "Teknokent Ar-Ge 1",
+    431526065: "Yakut",
+    5876912887: "Olbia Çarşı",
+    3565360731: "Açık Hava Tiyatrosu",
+    6754988926: "Akdeniz Uygarlıkları Araştırma Enstitüsü",
+}
+
+
+def tags(obj):
+    return {t.get("k"): t.get("v") for t in obj.findall("tag")}
+
+
+def label(key, t):
+    if key in NAMES:
+        return NAMES[key]
+    return t.get("name:tr") or t.get("name", "")
+
+
+def project(node):
+    return ((float(node.get("lat")) - LAT) * north + 9.5,
+            (float(node.get("lon")) - LON) * east + 24)
+
+
+def flat(coords):
+    return [round(value, 1) for point in coords for value in point]
+
+
+def main(filename):
+    source = ET.parse(filename)
+    nodes = {n.get("id"): project(n) for n in source.iter("node")}
+    ways = {w.get("id"): [nodes[n.get("ref")] for n in w.findall("nd")] for w in source.iter("way")}
+    campus = Polygon(ways["228253048"])
+    buildings, roads, areas, places = [], [], [], []
+
+    def place(name, loc, kind):
+        places.append(dict(name=name, x=round(loc.x, 1), z=round(loc.y, 1), type=kind))
+
+    def feature(key, t, ring):
+        if t.get("tower:type") == "minaret":
+            return  # The mosque mesh includes its four minarets.
+        shape = Polygon(ring)
+        if not shape.is_valid:
+            shape = shape.buffer(0)
+        if not campus.intersects(shape):
+            return
+        name = label(key, t)
+        category = t.get("building")
+        kind = t.get("natural") or t.get("landuse") or t.get("leisure") or t.get("amenity") or t.get("highway")
+        if not category and kind not in AREA_TYPES:
+            return
+        if not category:
+            shape = shape.intersection(campus)
+        for part in get_parts(set_precision(shape, 0.1)):
+            if part.geom_type != "Polygon" or part.area < 1:
+                continue
+            item = dict(id=key, p=flat(part.exterior.coords[:-1]))
+            if name and category != "greenhouse":
+                item["name"] = name
+                place(name, part.representative_point(), t.get("amenity") or category or kind)
+            if category:
+                item["type"] = category
+                if t.get("height"):
+                    item["h"] = float(t["height"])
+                if t.get("building:levels"):
+                    item["levels"] = int(t["building:levels"])
+                buildings.append(item)
+            else:
+                item["type"] = AREA_TYPES[kind]
+                if "sport" in t:
+                    item["sport"] = t["sport"]
+                areas.append(item)
+
+    for w in source.iter("way"):
+        t = tags(w)
+        line = ways[w.get("id")]
+        if "highway" in t and t.get("area") != "yes":
+            kind = t["highway"]
+            width = 3.8 if t.get("service") == "parking_aisle" else WIDTHS.get(kind, 4)
+            clipped = LineString(line).intersection(campus)
+            for part in get_parts(set_precision(clipped, 0.1)):
+                if part.geom_type == "LineString" and part.length > 0.2:
+                    roads.append(dict(p=flat(part.coords), w=float(t.get("width", width)), type=kind))
+        elif t and len(line) >= 4 and line[0] == line[-1]:
+            feature(int(w.get("id")), t, line)
+
+    for r in source.iter("relation"):
+        t = tags(r)
+        if t.get("type") != "multipolygon":
+            continue
+        edges = [ways[m.get("ref")] for m in r.findall("member")
+                 if m.get("role") == "outer" and m.get("ref") in ways]
+        for ring in get_parts(line_merge(MultiLineString(edges))):
+            if ring.is_closed and len(ring.coords) >= 4:
+                feature(-int(r.get("id")), t, ring.coords)
+
+    for node in source.iter("node"):
+        if node.get("id") == "12228474901":
+            continue  # Architecture is labelled on its footprint.
+        t = tags(node)
+        if t.get("highway") == "bus_stop":
+            kind, title = "bus_stop", t.get("name") or "Otobüs durağı"
+        elif t.get("name") and t.get("amenity") != "atm":
+            kind = t.get("amenity") or t.get("shop") or "poi"
+            title = label(int(node.get("id")), t)
+        else:
+            continue
+        loc = Point(nodes[node.get("id")])
+        if campus.covers(loc):
+            place(title, loc, kind)
+
+    data = dict(boundary=flat(campus.exterior.coords[:-1]), buildings=buildings,
+                roads=roads, areas=areas, places=places)
+    output = Path(__file__).resolve().parents[1] / "campus-data.js"
+    with output.open("w", encoding="utf-8") as stream:
+        stream.write("// © OpenStreetMap contributors, ODbL 1.0 — https://www.openstreetmap.org/copyright\n")
+        stream.write("// tools/campus.py · Metres, +x north, +z east. Negative ids denote OSM relations.\n")
+        for name, items in data.items():
+            value = json.dumps(items, ensure_ascii=False, separators=(",", ":")).replace("},{", "},\n{")
+            stream.write(f"export const {name} = {value};\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
