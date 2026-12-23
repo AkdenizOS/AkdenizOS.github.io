@@ -1,3 +1,4 @@
+import { readLook } from "./appearance.js";
 import { MINUTE } from "./timer.js";
 
 export const hues = [0, 176, 37, 228, 101, 278, 203, 321, 162, 264, 73, 344, 196, 26, 238, 334, 139, 292, 48, 211];
@@ -55,7 +56,7 @@ function activity(data) {
   if (!Number.isSafeInteger(ready) || ready < 0 || ready % MINUTE ||
       ready > Date.now() + MINUTE + 5000 || (data.mode === "focus" && ready)) return;
   const outfit = [0, 1, 2, 6].includes(data.outfit) ? data.outfit : null;
-  return { outfit, alias: playerName(data.alias), rounds: data.rounds, mode: data.mode, span: data.span, until: data.until, ready };
+  return { outfit, look: readLook(data.look), alias: playerName(data.alias), rounds: data.rounds, mode: data.mode, span: data.span, until: data.until, ready };
 }
 
 function boat(data) {

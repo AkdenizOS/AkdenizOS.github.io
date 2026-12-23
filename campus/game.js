@@ -1,4 +1,5 @@
 import { renderer, clamp, TAU } from "./world.js";
+import { wearing } from "./appearance.js";
 import { setupExploration, skyLight } from "./explore.js";
 import { titleTour } from "./title.js";
 import { airborne, flightGear, flightPose, flightStep, takeOff } from "./flight.js";
@@ -213,7 +214,7 @@ export function createGame(events) {
   let player = character(0, spawn);
   let biteAt = 0,
     fishCount = 0;
-  let gear,
+  let gears,
     flown = 0,
     holdTime = 0;
   let jumpBuffer = 0,
@@ -395,7 +396,7 @@ export function createGame(events) {
       models = students(r);
       rides = vehicles(r);
       transit = busNetwork(r);
-      gear = flightGear(r);
+      gears = new Map();
       interiorDraw = interior(r);
     }
     refresh();
@@ -408,6 +409,11 @@ export function createGame(events) {
     controlsTimer ??= setTimeout(() => { $("#controls").hidden = true; }, 8000);
   }
   const tour = titleTour({ walkStep, greet: () => wave(player.id) });
+  // The tour may be mid-ride. Choosing clothes needs someone standing still.
+  $("#editLook").onclick = () => {
+    tour.show(player, 0, true);
+    explore.openAppearance(() => { if (titled) tour.show(player, 0, reduced.matches); });
+  };
   function setTitle(open) {
     if (titled === open) return;
     titled = open;
@@ -490,6 +496,7 @@ export function createGame(events) {
       const actor = players.get(b.id);
       actor.target = b;
       actor.outfit = b.outfit;
+      actor.look = b.look;
       actor.passenger = b.passenger;
       actor.driver = b.driver;
       actor.riders = 0;
@@ -1128,12 +1135,25 @@ export function createGame(events) {
   const mix = (a, b, f) => a.map((x, i) => toward(x, b[i], f));
   // The title shot shares the player and courtyard with the game, so entering is one camera move.
   function frameShot(eye, target, wide, aim) {
+    const fitting = explore.fitting();
+    if (fitting) return frameFitting(fitting.turn);
     if (!titleBlend) return r.camera(eye, target, wide, aim);
     const shot = tour.camera(player, canvas.clientWidth < canvas.clientHeight);
     const f = titleBlend * titleBlend * (3 - 2 * titleBlend);
     r.camera(mix(eye, shot.eye, f), target, toward(wide, 0, f), mix(aim, shot.aim, f));
   }
+  // Keep the wearer clear of the panel, which covers the right side or the lower half of the screen.
+  function frameFitting(turned) {
+    const portrait = canvas.clientWidth < canvas.clientHeight;
+    const direction = player.yaw + 0.5 + turned, u = sin(direction), v = cos(direction);
+    const gap = player.room ? 3 : cameraGap(player.x, player.z, u, v) - 0.25;
+    const reach = clamp(gap, 1.8, portrait ? 6 : 4.6);
+    const { x, z } = player, y = player.y + player.jump, side = portrait ? 0 : 0.3 * reach;
+    r.camera([x + reach * u, y + 1.7, z + reach * v], [x, y + 1.3, z], 0,
+      [x + side * v, y + (portrait ? 1.15 - 0.36 * reach : 1), z - side * u]);
+  }
   function updateTitle(dt) {
+    if (titled && explore.fitting()) return;
     if (titled && !reduced.matches) tour.step(player, dt, elapsed)?.();
     else if (!titled && titleBlend) titleBlend = Math.max(0, titleBlend - dt / 2.4);
   }
@@ -1231,6 +1251,11 @@ export function createGame(events) {
     trafficAudio(drivers, { x: player.x, z: player.z, angle, ...velocity(player) }, listenTime, r.lightweight() ? 1 : 3);
     listenTime = 0;
   }
+  // Players share flight clothes by colour, so the palette bounds how many exist.
+  function gearFor(option) {
+    if (!gears.has(option)) gears.set(option, flightGear(r, option));
+    return gears.get(option);
+  }
   function drawActors(dt) {
     let distance = 3.5;
     near = null;
@@ -1257,10 +1282,18 @@ export function createGame(events) {
       p.study = !!p.room && b?.mode === "focus" && b.until > now && p.run < 0.2;
       p.wave = p.waveUntil > elapsed;
       if (p.vehicle && !p.passenger) rides(p, p === player ? canDrive : null);
-      if (p === player) p.outfit = explore.outfit();
+      if (p === player) {
+        p.outfit = explore.outfit();
+        p.look = explore.look();
+      }
       const face = models(p, elapsed);
-      if (!p.vehicle) gear.gown(p, face, elapsed);
-      if (p === player && !reduced.matches) gear.wind(p, flown);
+      const fitting = p === player && explore.fitting()?.gown;
+      if (!p.vehicle && (p.flyBlend || fitting)) {
+        const { gown, cap } = wearing(p.look);
+        const gear = gearFor(gown);
+        gear.gown(fitting ? { ...p, flyBlend: 1 } : p, face, elapsed, cap.cloth ? gearFor(cap).cap : null);
+        if (p === player && !reduced.matches) gear.wind(p, flown);
+      }
       const tag = events.tag(p.id);
       if (tag && p !== player && (p.passenger || player.driver === p.id)) setHidden(tag, true);
       else pin(p, tag, face);
@@ -1405,6 +1438,7 @@ export function createGame(events) {
     greet,
     highFive,
     outfit: explore.outfit,
+    look: explore.look,
     refresh,
     visit,
     travel,

@@ -15,7 +15,9 @@ Kampüs tarayıcıda WebGL 2 ile çizilir. İnternet varsa en fazla 20 kişilik 
 
 Dışarıda **B** veya sağ üstteki pusula **Keşif defteri**ni açar. Her durak ilk ziyaretinde 10 XP verir. Olbia ve Yakut için bu ödül 30’ar XP’dir. Fakülteye girmek, balık yakalamak ve beşlik çakmak da birer kez puan kazandırır. Her 100 XP’de bir seviye atlarsın. Beşlik için aynı alanda en fazla 5 metre uzakta durup 5 saniye içinde ikiniz de sohbet tepkilerinden 🙌 gönderin.
 
-Defterden karakterini ve gökyüzünü seçebilirsin. **Yerel saat** seçeneğinde sabah 05.00–07.00 ve akşam 17.00–19.00 arasında ışık kademeli değişir. İç mekân aydınlatması sabittir. Karakterin lobide görünür. Gökyüzü ve puanın sana özeldir.
+Giriş ekranındaki kalem düğmesi veya defterdeki **Görünümü düzenle** ile karakterini, saçını, kıyafetini, çantanı, cübbe rengini ve kepini seçebilirsin. Seçimin sahnede hemen görünür. **Döndür** karaktere başka yönden bakar. Cübbe ve kep yalnızca uçarken giyilir, bunları seçerken önizlemede de görünür. Tüm seçenekler baştan açıktır.
+
+Gökyüzünü defterden seçebilirsin. **Yerel saat** seçeneğinde sabah 05.00–07.00 ve akşam 17.00–19.00 arasında ışık kademeli değişir. İç mekân aydınlatması sabittir. Görünümünü lobideki herkes görür. Gökyüzü ve puanın sana özeldir.
 
 Karakterinin üstündeki **Sen** kartına dokunup en fazla 18 karakterlik bir ad seçebilirsin. Adını diğer oyuncular görür ve bu tarayıcı hatırlar. Adını silip kaydedersen kartında **Sen**, diğer oyuncuların ekranında oyuncu numaran görünür.
 

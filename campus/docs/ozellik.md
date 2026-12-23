@@ -10,6 +10,7 @@ Yeni davranışı oyuncunun gözünden tek cümlede tarif et. Mevcut özellikte 
 | Araç, sürücü ve yolcu pozları | `vehicles.js` → `rigs`, `controls` ve `students.js` |
 | Ortak sürüş ve korna | `game.js` → `nearbyDriver`, `roster`, `updatePeers` ve `fleet.js` → `harbor` |
 | Öğrenciler | `campus.js` → `walkingRoutes`, `courtyardRoutes`, `studentGreeting`. Tüm öğrenciler `game.js` içinde `followRoute` ile yürür, rastgele durur, etrafa bakar, el sallar veya yön değiştirir. `drawWalkers` yakındaki öğrenciyi seçer ve `greet` selamı işler. NPC’ler lobiye ve haritadaki oyuncu listesine girmez. |
+| Karakter görünümü | `appearance.js` → `looks`, `readLook`. Seçim ve kayıt `explore.js`, önizleme kamerası `game.js` → `frameFitting`, modeller `students.js` ve `flight.js` |
 | Oyun sesleri | `audio.js` → `gameAudio`, `trafficAudio`, `hornOn`, `setGameVolume`, `engine-worklet.js`, `powertrain.js`, `horns.js` ve `cove.js` |
 | Ders, odak süresi, günlük | `app.js`, `timer.js`, `classrooms.js`, `style.css` |
 | Ortak durum | Kampüs için `fleet.js`, iki kişilik sayaç için `room.js`. [İletilen alanlar](mimari.md) |

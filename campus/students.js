@@ -1,3 +1,4 @@
+import { plainLook, wearerKey, wearing } from "./appearance.js";
 import { sign } from "./campus-models.js";
 import { chassis, controls, rigs } from "./vehicles.js";
 import { clamp, cross, multiply, pose, unit } from "./world.js";
@@ -128,11 +129,11 @@ function eyes(m, skin, hair, iris, closed) {
     });
 }
 
-function face(m, id, skin, hair, tint, fine, closed) {
-  const ponytail = id === 1 || id === 7 || id === 10;
-  const curls = id === 2 || id === 4;
-  const cap = id === 6 || id === 9;
-  const long = id === 5 || id === 8;
+function face(m, id, style, skin, hair, tint, fine, closed) {
+  const ponytail = style === 1 || style === 7 || style === 10;
+  const curls = style === 2 || style === 4;
+  const cap = style === 6 || style === 9;
+  const long = style === 5 || style === 8;
   const light = tone(hair, 1.32);
   loft(m, skin, fine ? skull : skull.filter((_, i) => i !== 1), columns);
   const lip = (x, y) => [x, y, front(skull, x, y) + 0.0012];
@@ -194,22 +195,22 @@ function face(m, id, skin, hair, tint, fine, closed) {
     }
   } else {
     const nape = long || ponytail ? 0.02 : 0.05;
-    shell(m, hair, [0.2, 0.196, ponytail ? 0.14 : 0.112, 0.152, 0.085, nape, nape], id === 12 ? 0.012 : 0.02, id === 12 ? 0.258 : 0.272, rows);
+    shell(m, hair, [0.2, 0.196, ponytail ? 0.14 : 0.112, 0.152, 0.085, nape, nape], style === 12 ? 0.012 : 0.02, style === 12 ? 0.258 : 0.272, rows);
     // The fringe sweeps from a parting on the wearer's right, widest over the brow.
-    const sweep = id === 3 || id === 8 || id === 5 ? 1 : id === 13 ? 0.35 : 0.7;
+    const sweep = style === 3 || style === 8 || style === 5 ? 1 : style === 13 ? 0.35 : 0.7;
     const strands = fine ? 5 : 2;
-    if (id !== 12)
+    if (style !== 12)
       for (let i = 0; i < strands; i++) {
         const f = i / (strands - 1), start = -0.75 + 0.5 * f, end = start + sweep * (0.75 + 0.75 * f);
-        const fall = 0.176 - 0.004 * f + (id === 13 ? 0.028 : 0) + (i % 2) * 0.008;
+        const fall = 0.176 - 0.004 * f + (style === 13 ? 0.028 : 0) + (i % 2) * 0.008;
         lock(m, i % 2 ? light : hair, [
           around(start, 0.268, 0.05, 0.022),
-          around(start + (end - start) * 0.35, 0.246 + (id === 13 ? 0.018 : 0), 0.112, fine ? 0.031 : 0.05),
-          around(start + (end - start) * 0.75, 0.212 + (id === 13 ? 0.02 : 0), 0.132, fine ? 0.026 : 0.045),
+          around(start + (end - start) * 0.35, 0.246 + (style === 13 ? 0.018 : 0), 0.112, fine ? 0.031 : 0.05),
+          around(start + (end - start) * 0.75, 0.212 + (style === 13 ? 0.02 : 0), 0.132, fine ? 0.026 : 0.045),
           around(end, fall, 0.119, 0.004)
         ], 0.013);
       }
-    if (fine && id !== 12)
+    if (fine && style !== 12)
       for (const [a, y] of [[2.1, 0.12], [2.65, 0.085], [3.2, 0.095], [3.75, 0.08], [4.3, 0.125]])
         lock(m, a > 3 && a < 3.5 ? light : hair, [around(a + 0.12, 0.262, 0.06, 0.022), around(a + 0.06, 0.215, 0.119, 0.032), around(a, 0.15, 0.13, 0.026), around(a - 0.05, y, 0.12, 0.004)], 0.01);
     if (ponytail) {
@@ -395,24 +396,26 @@ function shoe(m, shorts, tint, fine) {
 }
 
 // Near and distant wearers share proportions and colours, so the simpler mesh takes over unnoticed.
-function outfit(r, slot, fine) {
-  const [id, tint] = npcOutfits[slot - colors.length] ?? [slot % skinTones.length, colors[slot]];
+function outfit(r, slot, look, fine) {
+  const { hairStyle, hairColor, clothes, clothesColor, bag } = wearing(look);
+  const [id, ownTint] = npcOutfits[slot - colors.length] ?? [slot % skinTones.length, colors[slot]];
+  const tint = clothesColor.color ?? ownTint, style = hairStyle.style ?? id;
   const scale = heights[id] / 1.778;
   const commuter = id >= 11;
   const shorts = id === 11;
   const skin = skinTones[id % 8],
-    hair = hairTones[id % 8],
+    hair = hairColor.color ?? hairTones[id % 8],
     trousers = commuter ? (id === 12 ? 0xbca482 : 0x1b2030) : [0x354c70, 0x27324b, 0x426895, 0x292a41][id % 4];
-  const varsity = !commuter && id % 3 === 0;
-  const tee = commuter ? id !== 13 : id % 3 === 1;
+  const varsity = clothes.kind ? clothes.kind === "varsity" : !commuter && id % 3 === 0;
+  const tee = clothes.kind ? clothes.kind === "tee" : commuter ? id !== 13 : id % 3 === 1;
   const sleeve = varsity ? canvas : tint, accent = varsity ? tint : trim(tint), seam = trim(trousers);
   const sides = fine ? 8 : 6;
   const torso = r.mesh((m) => {
     top(m, id, tint, skin, trousers, tee, varsity, commuter, fine);
-    if (commuter) laptopBag(m, fine);
-    else backpack(m, tint, id % 2 ? 0x7c4837 : 0x233960, fine);
+    if (commuter || bag.laptop) laptopBag(m, fine);
+    else if (!bag.none) backpack(m, tint, bag.fabric ?? (id % 2 ? 0x7c4837 : 0x233960), fine);
   });
-  const head = r.mesh((m) => face(m, id, skin, hair, tint, fine));
+  const head = r.mesh((m) => face(m, id, style, skin, hair, tint, fine));
   const upperArm = r.mesh((m) => {
     const cuff = commuter ? -0.235 : -0.17;
     if (tee) {
@@ -460,8 +463,11 @@ function outfit(r, slot, fine) {
   });
   const foot = r.mesh((m) => shoe(m, shorts, tint, fine));
   let asleep;
-  const blink = () => (asleep ??= r.mesh((m) => face(m, id, skin, hair, tint, fine, true)));
-  return { torso, head, blink, upperArm, forearm, thigh, shin, shoe: foot, scale, commuter };
+  const blink = () => (asleep ??= r.mesh((m) => face(m, id, style, skin, hair, tint, fine, true)));
+  const dispose = () => {
+    for (const part of [torso, head, asleep, upperArm, forearm, thigh, shin, foot]) part?.dispose();
+  };
+  return { torso, head, blink, upperArm, forearm, thigh, shin, shoe: foot, scale, commuter, dispose };
 }
 
 function fishingGear(r) {
@@ -611,8 +617,19 @@ export function students(r) {
     const eye = r.eye(), dx = x - eye[0], dy = y + jump - eye[1], dz = z - eye[2];
     const fine = dx * dx + dy * dy + dz * dz < (r.lightweight() ? 49 : 169);
     const outfits = fine ? near : far;
-    let wearer = outfits.get(slot);
-    if (!wearer) outfits.set(slot, (wearer = outfit(r, slot, fine)));
+    const key = wearerKey(slot, p.look);
+    let wearer = outfits.get(key);
+    if (wearer) outfits.delete(key);
+    else {
+      // One frame draws at most a full lobby and every NPC outfit, so the least recent wearer is never on screen.
+      if (outfits.size > colors.length + npcOutfits.length) {
+        const [oldest, unused] = outfits.entries().next().value;
+        unused.dispose();
+        outfits.delete(oldest);
+      }
+      wearer = outfit(r, slot, p.look ?? plainLook, fine);
+    }
+    outfits.set(key, wearer);
     // A blink every few seconds, offset per student.
     const visage = fine && (t + id * 1.7) % 4.3 < 0.13 ? wearer.blink() : wearer.head;
     if (p.vehicle) {

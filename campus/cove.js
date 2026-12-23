@@ -154,7 +154,7 @@ export function setupCove(app) {
 
   function activity() {
     const { mode, span, until } = app.getRound();
-    return { alias, outfit: game.outfit(), rounds: app.getCount(), ready: boarding, mode: until ? (mode === "focus" ? "focus" : "rest") : "idle", span, until };
+    return { alias, outfit: game.outfit(), look: game.look(), rounds: app.getCount(), ready: boarding, mode: until ? (mode === "focus" ? "focus" : "rest") : "idle", span, until };
   }
 
   function mine() {
@@ -796,9 +796,9 @@ export function setupCove(app) {
   function changeOutfit(step) {
     outfit.selectedIndex = (outfit.selectedIndex + step + outfit.length) % outfit.length;
     outfit.dispatchEvent(new Event("change"));
-    nameOutfit();
     game.wave(me);
   }
+  outfit.addEventListener("change", nameOutfit);
   $("#previousOutfit").onclick = () => changeOutfit(-1);
   $("#nextOutfit").onclick = () => changeOutfit(1);
   $("#enterCampus").onclick = enterCampus;
