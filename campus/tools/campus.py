@@ -64,7 +64,14 @@ NAMES = {
     1148056557: "Çok Amaçlı Spor Salonu",
     431240539: "Kapalı Spor Salonu",
     1159176165: "Akdeniz Restaurant",
+    493712813: "Mühendislik Fakültesi Laboratuvarı",
 }
+
+# Counted on photographs, absent from OSM.
+LEVELS = {493712813: 3}
+
+# Sevgi Yolu is a single line in OSM. Satellite imagery gives its middle and width in metres.
+PROMENADE, PROMENADE_LINE, PROMENADE_WIDTH = "1443795651", [(-5.4, 372), (-5.4, 36)], 15.5
 
 # Mapped as buildings in OSM, open ground on satellite imagery.
 OPEN = {350787423}
@@ -170,8 +177,9 @@ def main(filename):
                 item["type"] = category
                 if t.get("height"):
                     item["h"] = float(t["height"])
-                if t.get("building:levels"):
-                    item["levels"] = int(t["building:levels"])
+                levels = LEVELS.get(key) or t.get("building:levels")
+                if levels:
+                    item["levels"] = int(levels)
                 buildings.append(item)
             else:
                 item["type"] = AREA_TYPES[kind]
@@ -186,6 +194,8 @@ def main(filename):
     for w in source.iter("way"):
         t = tags(w)
         line = ways[w.get("id")]
+        if w.get("id") == PROMENADE:
+            line, t["width"] = PROMENADE_LINE, PROMENADE_WIDTH
         if "highway" in t and t.get("area") != "yes":
             kind = t["highway"]
             width = 3.8 if t.get("service") == "parking_aisle" else WIDTHS.get(kind, 4)

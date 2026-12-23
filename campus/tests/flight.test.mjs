@@ -34,7 +34,10 @@ test("flight clears every rooftop, stays shareable and always lands on open grou
         flightPose(p, p.flying, Math.hypot(p.vx, p.vz), dt);
         const height = p.y + p.jump - 1.02;
         // The arch over a gate is open underneath, so taking off below it is allowed.
-        if (gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 17)) {
+        // Above a walkable roof, deck reports Infinity for anything too tall to step onto.
+        const roof = deck(p.x, p.z, height + 1.02);
+        const steppable = roof > 0 && roof < Infinity;
+        if (!steppable && gates.every((g) => Math.hypot(g.x - p.x, g.z - p.z) > 17)) {
           const inside = skyline(p.x, p.z, 0.3, height + 1.02) - height;
           if (inside > worst) { worst = inside; where = [stop.name, t, p.x, p.z, height]; }
         }

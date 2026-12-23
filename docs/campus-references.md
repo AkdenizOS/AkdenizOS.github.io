@@ -198,3 +198,19 @@ Oyunun bina izleri bu planın üstüne bindirildiğinde:
 - Konser alanı uyduda açık sahadır, OSM’deki bina kaydı zemine çevrilir.
 - Organ Nakli (54) ve ÖSYM (58) eklenmez. Uyduda planın gösterdiği yerin çevresi hastane şantiyesidir, bina izi seçilemez.
 - Mimarlık planda 49, inşaatı 87 numaradır. Oyun, fakültenin [adres değişikliği duyurusuna](https://mimarlik.akdeniz.edu.tr/tr/duyuru/adres_degisikligi-5050) göre 87’yi Mimarlık, 49’u konservatuvar sayar.
+
+## Sevgi Yolu
+
+Mühendislik’in doğusundan bulvara uzanır. Ölçüler uydu görüntüsünden alındı ve `promenade.js` içinde durur.
+
+- Genişlik yaklaşık 15,5 metre. z 198–237 arasındaki meydanda döşeme 45 derece döner.
+- Gri taş, yaklaşık 3,2 metrede bir krem şeritlerle bölünür. Orta şerit daha kalındır.
+- Çift kollu lambalar orta çizgide 19 metre arayla durur. Batı yarısındaki ağaçlar lambaların arasındadır.
+- Batı ucundaki siyah babalar Temmuz 2015 tarihli Street View görüntüsündendir. Bugünkü durumları doğrulanmadı.
+- Tanıtım günlerindeki mavi stantlar etkinliğe özeldir, modele girmez.
+
+Kaynaklar: [drone görüntüsü 04:18](https://www.youtube.com/watch?v=d_e6eW1UfY8&t=258s), [Akün TV Topluluk Günleri](https://www.youtube.com/watch?v=dMzfLz8OIzA), [Esri Wayback](https://livingatlas.arcgis.com/wayback/).
+
+## Mühendislik Fakültesi Laboratuvarı
+
+Planda 50 numara, OSM’de 493712813. Temmuz 2015 tarihli Street View görüntüleri üç katı, taşan üst katı, kuzeydeki yola bakan kırmızı girişi ve doğu ucundaki basın yayın kapısını gösterir. Köşedeki çimde iki mermer heykel vardır. Batı ve güney cepheleri fotoğraflarda görünmez, modelde sade bırakıldı.

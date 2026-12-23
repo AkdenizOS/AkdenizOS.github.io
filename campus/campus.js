@@ -2,6 +2,7 @@ import { areas, boundary, buildings, places, roads } from "./campus-data.js";
 import { digits, groves as canopy } from "./campus-trees.js";
 import { bounds, edge, inside, rayHit, triangles } from "./campus-geometry.js";
 import { gates } from "./gates.js";
+import { onSquare, plantedTrees, promenadePaving, streetlights, twinLamp, walks } from "./promenade.js";
 import { teknokent } from "./teknokent.js";
 import { olbia, channel, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
 import { buildingModel, plazaProps, plazaDetails, palm, lamps } from "./campus-models.js";
@@ -309,6 +310,7 @@ const special = new Map([
   ["UluğBey", { x: 405, z: -333.75, angle: PI / 2 }],
   ["Teknokent Ar-Ge 4", { x: 345, z: -524, angle: -PI / 2 }],
   ["Mustafa Sak Mühendislik Fakültesi", { x: 0, z: 12, angle: 0 }],
+  ["Mühendislik Fakültesi Laboratuvarı", { x: 134, z: -6.4, angle: PI / 2, gap: 9.2 }],
   ["Üniversite Göleti", shore()]
 ]);
 const priority = [
@@ -478,6 +480,7 @@ export function walkingRoutes(random = Math.random) {
   }
   for (const road of roads) if (footway(road)) addPath(road.p);
   for (const side of [-1, 1]) addPath(canal, side * 4.6);
+  walks.forEach((p) => addPath(p));
 
   function routesAt(site) {
     const routes = [];
@@ -602,6 +605,7 @@ function trees(i, j) {
       items.push({ x: -553 + 14 * cos(a), z: -721 + 14 * sin(a), h: 5.6 + k % 3, w: 0.34 * (5.6 + k % 3), style: k % 2 ? 0.97 : 0.67 });
     }
   }
+  items.push(...plantedTrees.filter((t) => Math.floor(t.x / cell) === i && Math.floor(t.z / cell) === j));
   const planted = canopy[`${i},${j}`] || "";
   for (let k = 0; k < planted.length; k += 4) {
     const [u, v, height, crown] = [0, 1, 2, 3].map((n) => digits.indexOf(planted[k + n]));
@@ -613,6 +617,7 @@ function trees(i, j) {
       (abs(x + 553) < 19 && abs(z + 721) < 19) ||
       gates.some(g => abs(g.x-x)<20 && abs(g.z-z)<20) ||
       inMarket(x, z) ||
+      onSquare(x, z) ||
       (x > 388 && x < 422 && z > -448 && z < -297) ||
       (x > 350 && x < 361 && z > -555 && z < -500) ||
       (x > 155 && x < 340 && z > 242 && z < 323)
@@ -799,6 +804,8 @@ function lamp(m, x, z) {
   );
 }
 
+const promenadeLamp = twinLamp(luminous(0xffebb5));
+
 // Keep street furniture in the same 64 m cells as the trees to share visibility and mesh lifetime.
 function streetGrid() {
   const grid = new Map();
@@ -808,8 +815,9 @@ function streetGrid() {
     grid.get(id).push({ x, z, build });
   }
   for (const p of places) if (p.type === "bus_stop") add(p.x, p.z, busStop);
-  for (const { p, w } of roads)
-    if (w >= 6)
+  for (const [x, z] of streetlights) add(x, z, promenadeLamp);
+  for (const { p, w, type } of roads)
+    if (w >= 6 && !footway({ type }))
       for (let i = 2; i < p.length; i += 2) {
         const dx = p[i] - p[i - 2],
           dz = p[i + 1] - p[i - 1],
@@ -837,7 +845,7 @@ export function campus(r) {
     for (let i = u - 1; i <= u + 1; i++)
       for (let j = v - 1; j <= v + 1; j++)
         for (const item of street.get(key(i, j)) || [])
-          if (item.build === lamp) nearby.push([item.x, item.z]);
+          if (item.build === lamp || item.build === promenadeLamp) nearby.push([item.x, item.z]);
     const distance = ([a, b]) => (a - x) ** 2 + (b - z) ** 2;
     nearby.sort((a, b) => distance(a) - distance(b));
     for (let i = 0; i < 4; i++) r.lamps.set(nearby[i], i * 2);
@@ -846,6 +854,7 @@ export function campus(r) {
   const land = r.mesh((m) => {
     terrain(m);
     approaches(m);
+    promenadePaving(m);
   });
   const water = r.mesh((m) => {
     ponds.forEach((o) => polygon(m, o.p, ...surfaces.water));

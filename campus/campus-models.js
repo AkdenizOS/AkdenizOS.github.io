@@ -218,6 +218,60 @@ function communication(m, w, h, detail, link) {
   }
 }
 
+// White wings with an overhanging top floor on both sides of a recessed red entrance facing the street.
+// The numbers are edges of the mapped ring.
+const laboratory = { id: 493712813, wings: [24, 32], blank: [22, 34], entrance: 28, side: 18 };
+function laboratoryWall(m, i, w, h, detail) {
+  const wall = 0xf1efe9, brickRed = 0xa3402c, floor = h / 3;
+  const wing = laboratory.wings.includes(i), side = i === laboratory.side;
+  const window = (x, y, z, width = 1.9) => {
+    panel(m, white, x, y, z, width + 0.16, 1.56);
+    panel(m, glass[1], x, y, z + 0.01, width, 1.4);
+    if (detail) panel(m, white, x, y, z + 0.02, 0.08, 1.4);
+  };
+  panel(m, wall, 0, h / 2, 0, w, h);
+  if (i === laboratory.entrance) {
+    for (let j = 0; j < 3; j++) {
+      const y = j * floor;
+      panel(m, glass[j], 0, y + 1.5, 0.03, 5.4, 2.4);
+      m.box(brickRed, 0, y + floor - 0.35, j ? 1 : 1.9, w, 0.8, j ? 2 : 3.8);
+      for (const x of j ? [-1.9, 1.9] : [-2.2, 2.2]) m.box(brickRed, x, y + floor / 2 - 0.3, j ? 1.6 : 3.2, 0.36, floor - 0.6, 0.36);
+      if (j < 2 && detail) m.box(white, 0, y + floor + 0.5, j ? 1.94 : 3.7, w, 0.06, 0.06);
+    }
+    if (!detail) return;
+    for (const x of [-0.6, 0.6]) {
+      panel(m, white, x, 1.2, 0.05, 1.16, 2.4);
+      panel(m, glass[0], x, 1.25, 0.06, 0.96, 2.1);
+    }
+    return;
+  }
+  if (wing) {
+    m.box(wall, 0, h - floor / 2, 0.3, w, floor, 0.6);
+    for (let j = 0; j < 3; j++) for (const x of [-1, 0, 1]) window(x * w * 0.32, (j + 0.55) * floor, j === 2 ? 0.61 : 0.02);
+    if (detail) for (const x of [-0.16, 0.16]) m.box(wall, x * w, floor, 0.12, 0.4, 2 * floor, 0.24);
+    return;
+  }
+  if (side) {
+    for (const j of [1, 2]) for (const x of [-0.3, 2.3]) window(x, (j + 0.55) * floor, 0.02, 1.6);
+    window(2.3, 1.75, 0.02, 1.6);
+    m.box(white, -0.2, 2.75, 0.5, 2.6, 0.1, 1);
+    panel(m, white, -0.7, 1.25, 0.03, 1.8, 2.5);
+    for (const x of [-1.12, -0.28]) panel(m, glass[0], x, 1.25, 0.04, 0.72, 2.2);
+    panel(m, 0xc4252b, 0.65, 1.3, 0.04, 0.8, 2.6);
+    return;
+  }
+  const bays = w < 5 || laboratory.blank.includes(i) ? 0 : Math.max(1, round(w / 4));
+  for (let j = 0; j < 3; j++) for (let k = 0; k < bays; k++) window(((k + 0.5) / bays - 0.5) * w, (j + 0.55) * floor, 0.02);
+}
+// Two marble blocks stand on the lawn at the street corner.
+function marbles(m) {
+  for (const [x, z, yaw] of [[126.5, 18, 0.5], [129.5, 16.4, -0.3]])
+    m.at(pose(x, base, z, yaw), () => {
+      m.box(0xd9d8d2, 0, 0.3, 0, 1.3, 0.6, 1.1);
+      m.at(pose(0, 1.25, 0, 0.6, 0.5, 0.6), () => m.box(0xe6e7e2, 0, 0, 0, 1.1, 1.1, 1));
+    });
+}
+
 function ceypark(m, w, h, detail, courtyard, entrance) {
   panel(m, courtyard ? slate : ivory, 0, h / 2, 0, w, h);
   panel(m, stone, 0, h - 0.21, 0.04, w, 0.42);
@@ -415,10 +469,12 @@ export function buildingModel(m, b, detail) {
       }
       if (b.id === 431525968 || b.id === 431525969 || b.id === 431525992)
         return communication(m, w, h, detail, b.id === 431525992);
+      if (b.id === laboratory.id) return laboratoryWall(m, i, w, h, detail);
       facade(m, { name: finish && facultyName, kind, w, h, floors, detail, primary, shade, fill, trim });
     });
   }
   if (market) courtyardPaving(m);
+  if (b.id === laboratory.id && detail) marbles(m);
   if (kind === "yakut") yakut(m, detail);
   if (kind === "rectorate") rectorTower(m, h, detail);
 }
