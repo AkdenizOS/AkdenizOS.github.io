@@ -1,5 +1,5 @@
 import { setupContribution } from "./contribute.js";
-import { horn, setEffectEnabled, setGameVolume } from "./audio.js";
+import { hornOff, hornOn, nearness, setEffectEnabled, setGameVolume } from "./audio.js";
 import { createGame } from "./game.js";
 import { colors } from "./students.js";
 import { campusMap } from "./campus-map.js";
@@ -98,9 +98,14 @@ export function setupCove(app) {
       if (live) fleet.send({ type:"unboard" });
     },
     honk(vehicle) {
-      horn(vehicle);
+      hornOn("self", vehicle);
       if (live) fleet.send({ type:"horn" });
     },
+    hush() {
+      hornOff("self");
+      if (live) fleet.send({ type:"hush" });
+    },
+    silenced: id => muted.has(id),
     move(coords) {
       if (live) fleet.send({type:"move", ...coords});
       else Object.assign(mine(), coords);
@@ -526,8 +531,10 @@ export function setupCove(app) {
         const p = game.position();
         if (!driver?.vehicle || driver.passenger || p.room) return;
         const distance = Math.hypot(p.x - driver.x, p.z - driver.z);
-        if (distance < 48) horn(driver.vehicle, (1 - distance / 48) ** 2);
+        const near = nearness(distance);
+        if (near) hornOn(id, driver.vehicle, near);
       },
+      hush: hornOff,
       hello() {
         const info = activity();
         lastStatus = JSON.stringify(info);

@@ -1,20 +1,33 @@
 const tau = 2 * Math.PI;
 
+// A held horn repeats this span, so every partial must complete whole cycles within it.
+export const sustain = { start: .25, end: .75 };
+const grid = 1 / (sustain.end - sustain.start);
+
+// Adds a sine by rotating a point, which avoids a trigonometric call per sample.
+// Attack and decay are rates per second.
+function partial(data, rate, start, hertz, strength, attack, decay = 0) {
+  const angle = tau * hertz / rate, turnX = Math.cos(angle), turnY = Math.sin(angle);
+  const rise = Math.exp(-attack / rate), fall = Math.exp(-decay / rate);
+  const phase = attack > 1000 ? 0 : tau * Math.random();
+  let x = Math.cos(phase), y = Math.sin(phase), closed = 1, level = strength;
+  for (let n = Math.round(start * rate); n < data.length; n++) {
+    data[n] += y * level * (1 - closed);
+    const next = x * turnX - y * turnY;
+    y = x * turnY + y * turnX;
+    x = next;
+    closed *= rise;
+    level *= fall;
+  }
+}
+
 // Steel disc horns: dense harmonics, a plate resonance near 2-3 kHz and slight mistuning for roughness.
-function disc(data, rate, pitch, plate, length, level) {
+function disc(data, rate, pitch, plate, level) {
   for (let i = 1; i * pitch < Math.min(9500, rate * .45); i++) {
-    const hertz = i * pitch + (i > 1 ? (Math.random() * 2 - 1) * 2.6 : 0);
+    const hertz = grid * Math.round((i * pitch + (i > 1 ? (Math.random() * 2 - 1) * 2.6 : 0)) / grid);
     const peak = Math.exp(-(Math.log2(hertz / plate) ** 2) * 2.4);
     const strength = level * (.5 * i ** -.85 + .42 * peak) * (.8 + .4 * Math.random());
-    const attack = .009 + .0035 * Math.min(i, 9), start = Math.random();
-    let phase = start;
-    for (let n = 0; n < data.length; n++) {
-      const t = n / rate;
-      // The diaphragm speaks slightly flat and settles as its contact finds a rhythm.
-      phase += hertz * (1 - .022 * Math.exp(-t * 60)) / rate;
-      const release = t < length ? 1 : Math.exp(-(t - length) * (48 + 5 * i));
-      data[n] += Math.sin(tau * phase) * strength * (1 - Math.exp(-t / attack)) * release;
-    }
+    partial(data, rate, 0, hertz, strength, 1 / (.009 + .0035 * Math.min(i, 9)));
   }
 }
 
@@ -22,42 +35,30 @@ function disc(data, rate, pitch, plate, length, level) {
 function bell(data, rate, start, level) {
   for (const [hertz, strength, decay] of [
     [2130, .5, 6], [2137, .4, 6.5], [4870, .3, 11], [4884, .22, 12], [8020, .13, 24], [1190, .08, 18]
-  ]) {
-    for (let n = Math.round(start * rate); n < data.length; n++) {
-      const t = n / rate - start;
-      data[n] += Math.sin(tau * hertz * t) * strength * level * Math.exp(-decay * t) * Math.min(1, t * 2500);
-    }
-  }
+  ]) partial(data, rate, start, hertz, strength * level, 4000, decay);
 }
 
 export function hornSamples(vehicle, rate) {
-  const data = new Float32Array(Math.ceil(rate * (vehicle === 1 ? .95 : vehicle === 2 ? .5 : .65)));
+  const data = new Float32Array(Math.ceil(rate * (vehicle === 1 ? .95 : sustain.end + .01)));
   if (vehicle === 1) {
     bell(data, rate, 0, .8);
     bell(data, rate, .13, 1);
+    const fade = rate * .03;
+    for (let n = 0; n < data.length; n++) data[n] *= Math.min(1, (data.length - n) / fade);
   } else {
-    const length = vehicle === 2 ? .27 : .4;
-    if (vehicle === 2) disc(data, rate, 465, 2900, length, 1);
+    if (vehicle === 2) disc(data, rate, 465, 2900, 1);
     else {
-      disc(data, rate, 415, 2300, length, 1);
-      disc(data, rate, 502, 2750, length, .9);
+      disc(data, rate, 415, 2300, 1);
+      disc(data, rate, 502, 2750, .9);
     }
     let sum = 0;
-    for (let n = 0; n < length * rate; n++) sum += data[n] ** 2;
+    for (const value of data) sum += value ** 2;
     // Measured horns carry non-harmonic noise about 18 dB below the tone.
-    const hiss = Math.sqrt(3 * sum / (length * rate)) * 10 ** (-18 / 20);
-    for (let n = 0; n < data.length; n++) {
-      const t = n / rate;
-      data[n] += (Math.random() * 2 - 1) * hiss * Math.min(1, t * 90) * (t < length ? 1 : Math.exp(-(t - length) * 60));
-    }
-    // Ground and nearby walls answer an outdoor horn. Read backwards so echoes stay single.
-    for (let n = data.length - 1; n >= 0; n--) {
-      for (const [delay, gain] of [[.019, .2], [.043, .13], [.071, .08]]) data[n] += (data[n - Math.round(delay * rate)] || 0) * gain;
-    }
+    const hiss = Math.sqrt(3 * sum / data.length) * 10 ** (-18 / 20);
+    for (let n = 0; n < data.length; n++) data[n] += (Math.random() * 2 - 1) * hiss * Math.min(1, n / rate * 90);
   }
-  const fade = rate * .03;
   let peak = 0;
   for (const value of data) peak = Math.max(peak, Math.abs(value));
-  for (let n = 0; n < data.length; n++) data[n] *= Math.min(1, (data.length - n) / fade) / peak;
+  for (let n = 0; n < data.length; n++) data[n] /= peak;
   return data;
 }

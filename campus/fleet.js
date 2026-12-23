@@ -150,7 +150,14 @@ export function harbor() {
       if (data.type === "horn") {
         if (!ship.vehicle || ship.passenger || now - member.lastHorn < 650) return;
         member.lastHorn = now;
+        member.honking = true;
         broadcast({ type: "horn", id: ship.id });
+        return;
+      }
+      if (data.type === "hush") {
+        if (!member.honking) return;
+        member.honking = false;
+        broadcast({ type: "hush", id: ship.id });
         return;
       }
       if (data.type === "board") {
@@ -302,6 +309,8 @@ export function openFleet(code, events) {
       }
     } else if (packet.type === "horn" && validId(packet.id)) {
       events.horn(packet.id);
+    } else if (packet.type === "hush" && validId(packet.id)) {
+      events.hush(packet.id);
     } else if (packet.type === "denied") {
       events.denied();
     } else if (packet.type === "say" && validId(packet.id)) {

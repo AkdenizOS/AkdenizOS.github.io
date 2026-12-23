@@ -22,7 +22,7 @@ import { colors, npcOutfits, students } from "./students.js";
 import { interior } from "./interior.js";
 import { aisleTilt, seats, standingPoint } from "./faculty.js";
 import { boardingDistance, passengerSeats, spawn } from "./fleet.js";
-import { gameAudio, stopGameAudio, unlock } from "./audio.js";
+import { gameAudio, stopGameAudio, trafficAudio, unlock } from "./audio.js";
 import { classroom, doors, number, chairs, indoors, stages } from "./classrooms.js";
 import { courseKey } from "./timer.js";
 
@@ -270,8 +270,9 @@ export function createGame(events) {
     if (visibleWalkers.length > budget) visibleWalkers.sort((a, b) => a.range - b.range);
     for (let i = 0; i < Math.min(visibleWalkers.length, budget); i++) models(visibleWalkers[i], elapsed);
   }
-  let chatWalk;
+  let chatWalk, honking = false;
   function releaseControls() {
+    hush();
     chatWalk = null;
     keys.clear();
     taps.clear();
@@ -777,6 +778,7 @@ export function createGame(events) {
   window.addEventListener("keydown", gameKey);
   window.addEventListener("keyup", (e) => {
     if (e.code === "Space") keys.delete("fly");
+    if (e.code === "KeyH") hush();
     keys.delete(e.code === "Space" ? "brake" : mappings[e.code]);
   });
   window.addEventListener("blur", () => {
@@ -817,9 +819,27 @@ export function createGame(events) {
   function honk() {
     if (!player.vehicle || player.passenger || performance.now() - lastHorn < 700) return;
     lastHorn = performance.now();
+    honking = true;
     events.honk(player.vehicle);
   }
-  hornButton.onclick = () => { canvas.focus(); honk(); };
+  function hush() {
+    if (!honking) return;
+    honking = false;
+    events.hush();
+  }
+  hornButton.onpointerdown = (e) => {
+    hornButton.setPointerCapture(e.pointerId);
+    honk();
+  };
+  hornButton.onlostpointercapture = hush;
+  hornButton.onclick = (e) => {
+    canvas.focus();
+    // Keyboard and assistive clicks have no press to hold.
+    if (!e.detail) {
+      honk();
+      hush();
+    }
+  };
   const jumpButton = $("#jump");
   // Pointer presses jump at once so holding the button can continue into flight.
   jumpButton.onclick = (e) => { if (!e.detail) jump(); };
@@ -1151,6 +1171,21 @@ export function createGame(events) {
       if (p === player && !look && document.pointerLockElement !== canvas) angle = turn(angle, d.yaw - PI, 1 - Math.exp(-dt * 8));
     }
   }
+  // Game speed runs along the heading for vehicles and in vx, vz on foot.
+  const velocity = p => p.vehicle ? { vx: p.speed * sin(p.yaw), vz: p.speed * cos(p.yaw) } : { vx: p.vx || 0, vz: p.vz || 0 };
+  let listenTime = 0;
+  function listen(dt) {
+    listenTime += dt;
+    // Sound parameters glide between updates, so they need fewer than the picture does.
+    if (listenTime < 0.04) return;
+    const drivers = [];
+    if (!titled && !player.room)
+      for (const p of players.values())
+        if (p !== player && p.vehicle && !p.passenger && !p.room && p.id !== player.driver && !events.silenced(p.id))
+          drivers.push({ id: p.id, vehicle: p.vehicle, speed: p.speed, x: p.x, z: p.z, ...velocity(p) });
+    trafficAudio(drivers, { x: player.x, z: player.z, angle, ...velocity(player) }, listenTime, r.lightweight() ? 1 : 3);
+    listenTime = 0;
+  }
   function drawActors(dt) {
     let distance = 3.5;
     near = null;
@@ -1281,7 +1316,10 @@ export function createGame(events) {
       transmit(now);
     }
     updatePeers(dt);
-    if (!document.hidden && document.hasFocus()) gameAudio(player, dt);
+    if (!document.hidden && document.hasFocus()) {
+      gameAudio(player, dt);
+      listen(dt);
+    }
     camera(dt);
     const tick = Math.floor(Date.now() / 60000);
     if (tick !== minute) {
