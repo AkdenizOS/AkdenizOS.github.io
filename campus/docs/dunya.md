@@ -8,6 +8,7 @@
 | Koridor ve derslik | `interior.js` görünümü, `classrooms.js` kapıları ve yürünebilir alanı belirler. |
 | Olbia, Yakut | `olbia.js` içinde `olbiaModel`, `storefronts`, `cafeBlocked`. Yakut için `campus-models.js` içinde `yakut`. |
 | Teknokent, giriş kapıları | `teknokent.js`, `gates.js` ve `campus.js` içindeki varış noktaları |
+| Çatılar ve iç avlular | `roofs.js` içinde `roofDeck`, `courtyards`. Kaynaklar `docs/campus-references.md` içinde. |
 | Genel binalar, bitki ve yollar | `campus-models.js` → `buildingModel` ve `campus.js` → `vegetation`, `roadSurface` |
 | Karakterler | `students.js` modeli, `game.js` içindeki `followRoute` yürüyüşü belirler. |
 

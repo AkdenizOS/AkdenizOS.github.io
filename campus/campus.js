@@ -35,7 +35,7 @@ const wings = [
 ];
 export const blocks = [
   ...buildings.filter((b) => b !== engineering),
-  ...wings.map((p) => ({ p, h: 16, kind: "faculty" }))
+  ...wings.map((p) => ({ id: engineering.id, p, h: 16, kind: "faculty" }))
 ].map((b) => ({ ...b, ...bounds(b.p), h: b.h || (b.levels ? b.levels * 3.55 : undefined) }));
 const ponds = areas.filter((a) => a.type === "water");
 export const lake = ponds.find((a) => a.id === 425188376);
@@ -230,7 +230,8 @@ export function skyline(x, z, r, feet = 0) {
     if (!inside(b.p, x, z) && edge(b.p, x, z).d >= r) continue;
     const roof = feet > lowestRoof && roofOf(b);
     const height = roof ? crest(roof, x, z, r) : rooftop(b);
-    if (!roof || height > feet) top = Math.max(top, height);
+    // The millimetre absorbs rounding for someone standing exactly on the roof.
+    if (!roof || height > feet + 0.001) top = Math.max(top, height);
   }
   return top;
 }

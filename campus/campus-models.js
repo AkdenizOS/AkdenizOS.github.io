@@ -1,5 +1,6 @@
 import { pose, clamp, TAU, luminous } from "./world.js";
 import { bounds, triangles } from "./campus-geometry.js";
+import { roofDeck, courtyards, pitchedRoof, signedArea } from "./roofs.js";
 
 const { cos, sin, PI, hypot, round, atan2 } = Math;
 const base = 1.02;
@@ -22,23 +23,6 @@ function panel(m, color, x, y, z, w, h) {
     t = y + h / 2,
     b = y - h / 2;
   m.face(color, [l, b, z], [r, b, z], [r, t, z], [l, t, z]);
-}
-
-// Greenhouse roofs follow the principal axis of the glasshouse.
-function pitchedRoof(m, width, depth, rise, color) {
-  const w = width / 2,
-    d = depth / 2,
-    s = Math.max(0, w - d * 0.72);
-  const a = [-w, 0, d],
-    b = [w, 0, d],
-    c = [w, 0, -d],
-    e = [-w, 0, -d];
-  const l = [-s, rise, 0],
-    r = [s, rise, 0];
-  m.face(color, a, b, r, l);
-  m.face(color, c, e, l, r);
-  m.face(color, b, c, r);
-  m.face(color, e, a, l);
 }
 
 function crescent(m, x, y, z, r) {
@@ -401,9 +385,19 @@ export function buildingModel(m, b, detail) {
   const fixedHeight = market ? 5.2 : kind === "sports" ? 10.5 : kind === "industrial" ? 6.2 : 0;
   const h = b.h || fixedHeight || (b.levels || levels) * 3.63;
   const floors = kind === "sports" || kind === "industrial" ? 1 : clamp(b.levels || round(h / 3.63), 1, 14);
-  const top = triangles(p);
-  const point = (i) => [p[2 * i], base + h, p[2 * i + 1]];
-  for (let i = 0; i < top.length; i += 3) m.face(roof, point(top[i]), point(top[i + 1]), point(top[i + 2]));
+  roofDeck(m, b, base + h, kind === "industrial" ? 0xb5c0c6 : 0xaaa59c);
+  for (const q of courtyards(b)) {
+    // Courtyard walls face the opening, the reverse of an outer wall.
+    const flip = signedArea(q) > 0 ? 0 : PI;
+    for (let i = 0; i < q.length; i += 2) {
+      const j = (i + 2) % q.length,
+        dx = q[j] - q[i],
+        dz = q[j + 1] - q[i + 1];
+      m.at(pose(q[i] + dx / 2, base, q[i + 1] + dz / 2, atan2(-dz, dx) + flip), () =>
+        facade(m, { kind, w: hypot(dx, dz), h, floors, detail, fill, trim })
+      );
+    }
+  }
   for (let i = 0; i < p.length; i += 2) {
     const j = (i + 2) % p.length,
       dx = p[j] - p[i],
@@ -473,7 +467,9 @@ function greenhouse(m, b, detail) {
 }
 
 // U-shaped mapped stands, open to the south. The track and grass are separate polygons.
+// The aerial view shows light canopies over both stands and the north curve.
 function stands(m, b, detail) {
+  const canopyTone = 0xc9ced0;
   const p = b.p,
     top = triangles(p);
   const at = (i, y) => [p[2 * i], base + y, p[2 * i + 1]];
@@ -497,8 +493,12 @@ function stands(m, b, detail) {
     }
     const span = n * 1.1;
     m.box(0xd6d6d1, -313, base + 3 + n * 0.26, z + side * span, 105, n * 0.52, 0.54);
+    if (!west) {
+      m.box(canopyTone, -313, base + 13.5, z + 10, 109, 0.7, 24);
+      for (let i = 0; i <= 6; i++) m.box(white, -364 + i * 17, base + 6.7, z + 19, 0.54, 13.4, 0.62);
+    }
     if (west) {
-      m.box(ivory, -313, base + 16, z - 10, 109, 0.86, 24);
+      m.box(canopyTone, -313, base + 16, z - 10, 109, 0.86, 24);
       m.box(blue, -313, base + 15.6, z + 2.01, 109, 0.81, 0.13);
       for (let i = 0; i <= 6; i++) m.box(white, -364 + i * 17, base + 8, z - 19, 0.54, 16, 0.62);
     }
@@ -524,6 +524,8 @@ function stands(m, b, detail) {
     m.at(pose(-287 + 74 * cos(a), base + 3, -260 + 74 * sin(a), PI / 2 - a), () => {
       for (let j = 0; j < 4; j++)
         m.box([blue, white, red, blue][j], 0, j * 1.04 + 0.52, j * 2.7 - 4, 189 / n, 1.04, 2.72);
+      m.box(canopyTone, 0, 9, -2.7, 189 / n, 0.5, 13.5);
+      if (detail && i % 4 === 0) m.box(white, 0, 4.5, 3.6, 0.4, 9, 0.4);
     });
   }
 }
@@ -1212,7 +1214,7 @@ function yakut(m, detail) {
 
 function rectorTower(m, h, detail) {
   m.at(pose(-79.7, base + h, 688.55, 0.014), () => {
-    m.box(limestone, 0, 8.65, 0, 22.2, 17.3, 12.1);
+    m.box(limestone, 0, 8.4, 0, 22.2, 17.8, 12.1);
     for (const s of [-1, 1]) {
       for (let j = 0; j < 5; j++) {
         panel(m, slate, 0, 1.68 + j * 3.19, s * 6.09, 20.2, 1.36);

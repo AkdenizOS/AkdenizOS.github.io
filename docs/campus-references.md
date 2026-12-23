@@ -118,6 +118,52 @@ Oyun görselleri çalışma anında indirmez. [Bina modelleri](../campus/campus-
 - [Kortlar 01:12](https://www.youtube.com/watch?v=gMTY-rxe1VQ&t=72s) açık havuz yakınındaki dört kortta iki renk grubunu gösterir. Renklerin hangi ikiliye ait olduğu tahminidir. Diğer kortlarda yeşil zemin kullanılır.
 - [Olbia](../campus/olbia.js) revakları ve [Mühendislik](../campus/faculty.js) avlusu ayrı modellerdir. Yakındaki geometriler kolon, cam bölme ve bitki ayrıntılarını taşır.
 
+## Çatılar
+
+[Çatı modülü](../campus/roofs.js) ton, avlu ve çatı elemanlarını bina kimliğine göre tutar. Kaynaklar yalnızca gözlem için kullanılır, görüntü depoya eklenmez.
+
+- **E**: [Esri World Imagery Wayback](https://livingatlas.arcgis.com/wayback/), 17 Aralık 2026 sürümü. Sürüm tarihi çekim tarihi değildir, çekim tarihi doğrulanmadı.
+- **V**: [Üniversitenin 2021 hava çekimi](https://www.youtube.com/watch?v=gMTY-rxe1VQ), parantez içinde dakika.
+- **O**: OpenStreetMap iç halkaları ve çatı etiketleri.
+
+Konum ve en-boy ölçüleri ekranda okunmuştur, yaklaşık ±2 m hata taşır. Çatı elemanlarının yükseklikleri, renk kodları ve boyalı bölgelerin sınırları tahminidir. Mühendislik kulelerinin 1,5 m çatı yüksekliği OSM etiketinden gelir.
+
+| Bina | Kaynak | Modeldeki çatı |
+|---|---|---|
+| Mühendislik | O, E | Beş köşe kulesinde piramit, kuzey kanatta kahverengi zemin ve beyaz tonoz ışıklıklar, diğer kanatlarda gri ışıklıklar |
+| Merkez Kütüphane | E, V (1:35) | Kahverengi çatı, bordo batı kanadı, beyaz tonoz ışıklık |
+| Atatürk Konferans Salonu | E | Koyu gri çatı, beyaz tonoz ışıklık, yükseltilmiş salon |
+| Hemşirelik | E | Camlı uzun orta omurga |
+| Güzel Sanatlar | E, V (1:25) | Tonoz ışıklık |
+| Turizm | E | Tonoz ışıklık, beyaz güney bölümü |
+| Yemekhane | O, E | Koyu gri çatı, avlu. Avludaki cam fener modellenmedi. |
+| Edebiyat | O, E | İki avlu |
+| Su Ürünleri | O, E | Avlu, kahverengi güneybatı bölümü, üç sekizgen kule çatısı |
+| Diş Hekimliği | O, E, V (4:00) | İki üçgen cam ışıklık. Üçüncü küçük ışıklık modellenmedi. |
+| Hastane H Blok | E | Düz cam ışıklık, iki tonoz |
+| Onkoloji ve FTR | E | Üç kademeli metal tonoz |
+| Psikiyatri Gündüz Hastanesi | E | Kahverengi-gri çatı, beyaz orta fener. Eğim seçilemediği için çatı düzdür. |
+| Yabancı Diller | E | Cam çatı ve avlu. Avlu OSM'de yok, ölçüsü görüntüden. |
+| Eğitim, Mimarlık, İlahiyat | E, İlahiyat için V (2:35) | Düz ışıklıklar |
+| İletişim | E, V (2:45, 4:15) | Gri çakıl, panjurlu beyaz kutu ve ışıklıklar. Kanat boyunca konumlar tahmini. |
+| Fen A | E, V (3:20) | Gri çatı, iki yeşil mahya. Hafif eğim modellenmedi. |
+| Tıp (431526062) | E | Gri orta bölüm, sekiz kare ışıklık |
+| Hukuk | E | Üç beyaz salon çatısı |
+| Spor Bilimleri | E | Kiremit rengi kuzeydoğu bloğu, komşu blokta piramit ışıklık |
+| Spor salonları (431240534, 431240535, 431240539, 431240543, 1148056557) | E | Bütün çatıyı kaplayan tonoz |
+| Stadyum | E, V (3:05) | Doğu tribünü ve kuzey kavis üzerinde açık gri saçaklar |
+| Elmalılı A–D | E | Bordo çatı, açık renkli çatı kütlesi. B ve C'deki mavi-gri alan büyük olasılıkla güneş panelidir, düz renkli yüzey olarak çizilir. |
+| Sosyal Tesisler Otel | E, V (1:00) | Güneş kolektörü sıraları ve bordo merdiven kütlesi. Sıra sayısı temsilidir. |
+| Yurtlar 432403605 ve 432403606 | E | Batı kanadında piramit çatı |
+| 432403663 | E | Bej kırma çatı |
+| 432403631, 432403639, 432403643, 432403646, 432403657 | E | Kiremit rengi piramit çatı |
+| Ziraat 4. Blok | E | Kiremit rengi güney bölümü, kare cam ışıklık |
+| TUG | E, V (3:15) | Orta kasnak üzerinde beyaz disk. Eğimi modellenmedi, yarıçapı izin içine sığacak biçimde küçültüldü. |
+| Yakut | E, V (1:50) | İki kolda beyaz metal çatı |
+| Uygulamalı Bilimler, Endüstriyel Eğitim Laboratuvarları | E | Farklı renkli bölüm, laboratuvarda yükseltilmiş mahya |
+
+Modüldeki ton tablosunda olup burada satırı bulunmayan binalarda yalnızca genel renk E görüntüsünden okunmuştur. Tabloda hiç yer almayan binalar tek tip açık ton kullanır ve gerçek çatılarıyla eşleştirilmemiştir. 0,4 m parapet bütün düz çatılarda ortak bir varsayımdır.
+
 Diş Hekimliği ve Sağlık Bilimleri cepheleri için bina kimliği, kütüphane için giriş görüntüsü, Teknokent için blok numarası ve bisiklet şeritleri için çizgi koordinatları eksik. Bu veriler olmadan komşu yapılara cephe aktarımı veya rota çizimi yapılmaz.
 
 ## Palmiyeler
