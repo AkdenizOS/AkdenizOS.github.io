@@ -55,7 +55,24 @@ NAMES = {
     5876912887: "Olbia Çarşı",
     3565360731: "Açık Hava Tiyatrosu",
     6754988926: "Akdeniz Uygarlıkları Araştırma Enstitüsü",
+    # Matched by laying the footprints over the university plan of April 2025.
+    -9223144: "Diş Hekimliği Fakültesi",
+    321804044: "Hastane Katlı Otoparkı",
+    431526018: "Hastane Teknik Merkezi",
+    1458168227: "GSB Olimpik Yüzme Havuzu",
+    1148056557: "Çok Amaçlı Spor Salonu",
+    431240539: "Kapalı Spor Salonu",
+    1159176165: "Akdeniz Restaurant",
 }
+
+# Buildings missing from OSM, traced from the university plan of April 2025 and aligned with their mapped neighbours.
+# https://web.archive.org/web/20260609022645/https://webis.akdeniz.edu.tr/uploads/1021/content/20250428%20Kampu%CC%88s_Vaziyet_Plan%C4%B1.pdf
+TRACED = [
+    ("plan-32", {"building": "university", "name": "İktisadi ve İdari Bilimler Fakültesi B Blok"},
+     [(-103.7, 78.1), (-136.4, 77.9), (-136.7, 84.8), (-141.1, 85.6), (-138, 92.2), (-141.2, 101.1), (-138.5, 165),
+      (-129.1, 163.5), (-128.2, 143.6), (-121.6, 144), (-121.3, 152.7), (-105.7, 152.8), (-105.4, 139.9),
+      (-99.3, 138.8), (-102.3, 109.5), (-97.6, 107.7), (-97.4, 82.8), (-103, 82.3)]),
+]
 
 
 def tags(obj):
@@ -121,6 +138,9 @@ def main(filename):
                 if "sport" in t:
                     item["sport"] = t["sport"]
                 areas.append(item)
+
+    for traced in TRACED:
+        feature(*traced)
 
     for w in source.iter("way"):
         t = tags(w)

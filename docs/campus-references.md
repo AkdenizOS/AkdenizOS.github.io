@@ -136,3 +136,9 @@ Kaynak: [Meltem Kapısı'ndan Batı Kapısı'na yol videosu, Eylül 2026](https:
 ## Resmî yerleşim planı
 
 [28 Nisan 2025 tarihli plan](https://web.archive.org/web/20260609022645/https://webis.akdeniz.edu.tr/uploads/1021/content/20250428%20Kampu%CC%88s_Vaziyet_Plan%C4%B1.pdf) bina adlarını, izlerini ve kapıları gösterir. [Yapı İşleri sayfası](https://yapi.akdeniz.edu.tr/tr/kampus_vaziyet_plani-2270) 27 Temmuz 2026 tarihli daha yeni bir plana bağlanır.
+
+Oyunun bina izleri bu planın üstüne bindirildiğinde:
+
+- İİBF B Blok (planda 32) OSM'de yoktur. İzi plandan alınıp komşu bloklara göre hizalanır. Uydu ağaç verisinde izin içi boş, çevresi ağaçlıdır. Kat sayısı tahmindir.
+- Diş Hekimliği (14), hastane otoparkı (88), Teknik Merkez (72), olimpik havuz (91), Çok Amaçlı (13) ve Kapalı Spor Salonu (37) ile Akdeniz Restaurant (3) adlarını bu plandan alır.
+- Planda olup oyunda izi bulunmayanlar: Merkezi Laboratuvar (48), Kök Hücre (39), yeni hastane inşaatı (54), Sağlık Hizmetleri MYO (63) ve antrenman salonlarının tamamı (5).

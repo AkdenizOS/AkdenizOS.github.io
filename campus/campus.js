@@ -376,7 +376,7 @@ function openWalk({ x, z, angle, length, radius }) {
   const margin = radius + 0.65;
   for (let i = 0; i <= length; i++) {
     const u = x + i * sin(angle), v = z + i * cos(angle);
-    if (hypot(u, v) < 44 || !clear(u, v, margin) || treeAt(u, v, margin) ||
+    if (hypot(u, v) < 44 || !clear(u, v, margin) || edge(boundary, u, v).d < margin || treeAt(u, v, margin) ||
         (inMarket(u, v) && (cafeBlocked(u, v, margin) || edge(canal, u, v, true).d < 2.6 + margin))) return false;
     const local = flora.get(key(Math.floor(u / cell), Math.floor(v / cell)));
     if (local?.some(b => b.w && !footway(b) && edge(b.p, u, v, true).d < b.w / 2 + margin)) return false;
