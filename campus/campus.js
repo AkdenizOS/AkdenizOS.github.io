@@ -76,11 +76,16 @@ const nearby = (x, z) => index.get(key(Math.floor(x / cell), Math.floor(z / cell
 export function ground(x, z) {
   return courtHeight(x, z) || marketHeight(x, z);
 }
-export function slide(x, z, dx, dz) {
+export function slide(x, z, dx, dz, feet = 0) {
   const px = x,
     pz = z;
   x += dx;
   z += dz;
+  const aloft = feet - ground(px, pz) > 2;
+  if (aloft) {
+    const top = overEntrance(x, z) ? Infinity : deck(x, z, feet);
+    if (top) return top < Infinity ? [x, z] : [px, pz];
+  }
   if (abs(x) < 26 && abs(z) < 34) {
     for (const [a, b, r] of props) {
       const d = hypot(x - a, z - b);
@@ -102,11 +107,15 @@ export function slide(x, z, dx, dz) {
   }
   if (!inside(boundary, x, z) || treeAt(x, z, 0.32) || (inMarket(x, z) && cafeBlocked(x, z, 0.32)))
     return [px, pz];
+  // The step off a roof may have been pushed against another building.
+  if (aloft && deck(x, z, feet) === Infinity) return [px, pz];
   return [x, z];
 }
-export function cameraGap(x, z, dx, dz) {
+export function cameraGap(x, z, dx, dz, feet = 0) {
   let gap = facadeDistance(x, z, dx, dz);
-  for (const b of nearby(x, z)) if (b.type !== "water") gap = Math.min(gap, rayHit(b.p, x, z, dx, dz));
+  for (const b of nearby(x, z))
+    if (b.type !== "water" && !(feet > lowestRoof && roofOf(b)?.level <= feet + stepUp))
+      gap = Math.min(gap, rayHit(b.p, x, z, dx, dz));
   return gap;
 }
 const footGate = gates.find(g => g.walkOnly);
@@ -143,13 +152,85 @@ function rooftop(b) {
   }
   return rooftops.get(b);
 }
-export function skyline(x, z, r) {
+// Below this height no roof can be underfoot, so walking on the ground never measures one.
+const lowestRoof = 3, stepUp = 0.45;
+const overEntrance = (x, z) => abs(x) < 24.1 && z > -31.8 && z < -4;
+const roofs = new Map();
+// A roof is walkable when one horizontal level covers the whole footprint. Anything above it is an obstacle.
+function roofOf(b) {
+  if (!roofs.has(b)) roofs.set(b, measureRoof(b));
+  return roofs.get(b);
+}
+function measureRoof(b) {
+  if (!blocks.includes(b) || b.type === "mosque" || b.type === "greenhouse" || b.id === 431240544) return;
+  const m = new Mesh();
+  if (!teknokent(m, b, true)) buildingModel(m, b, true);
+  const v = m.vertices, levels = new Map();
+  const corner = (i) => 7 * m.indices[i];
+  let footprint = 0;
+  for (let i = 0, j = b.p.length - 2; i < b.p.length; j = i, i += 2)
+    footprint += (b.p[j] * b.p[i + 1] - b.p[i] * b.p[j + 1]) / 2;
+  for (let i = 0; i < m.indices.length; i += 3) {
+    const [p, q, s] = [corner(i), corner(i + 1), corner(i + 2)];
+    if (abs(v[p + 4]) < 0.999 || v[p + 1] < lowestRoof) continue;
+    const y = Math.round(v[p + 1] * 100) / 100;
+    const area = abs((v[q] - v[p]) * (v[s + 2] - v[p + 2]) - (v[s] - v[p]) * (v[q + 2] - v[p + 2])) / 2;
+    levels.set(y, (levels.get(y) || 0) + area);
+  }
+  const [level, area] = [...levels].reduce((a, c) => (c[1] > a[1] ? c : a), [0, 0]);
+  if (area < abs(footprint) * 0.97) return;
+  const parts = [];
+  for (let i = 0; i < m.indices.length; i += 3) {
+    const at = [corner(i), corner(i + 1), corner(i + 2)];
+    const top = Math.max(...at.map((k) => v[k + 1]));
+    if (top <= level + stepUp) continue;
+    const p = at.flatMap((k) => [v[k], v[k + 2]]);
+    const { left, right, back, front } = bounds(p);
+    if (right > b.left && left < b.right && front > b.back && back < b.front)
+      parts.push({ p, top, left, right, back, front });
+  }
+  return { level, parts };
+}
+// Highest surface of a walkable roof within r of a point.
+function crest(roof, x, z, r) {
+  let top = roof.level;
+  for (const o of roof.parts) {
+    if (o.top <= top || x < o.left - r || x > o.right + r || z < o.back - r || z > o.front + r) continue;
+    if (inside(o.p, x, z) || (r && edge(o.p, x, z).d < r)) top = o.top;
+  }
+  return top;
+}
+// Height of the roof under someone whose feet are at the given height. Zero is open ground,
+// Infinity means a wall, a taller part or a roof that cannot be walked on.
+// The reach stays just inside the 0.32 m that slide keeps from walls.
+export function deck(x, z, feet, r = 0.3) {
+  let top = 0;
+  if (feet < lowestRoof) return top;
+  for (const b of nearby(x, z)) {
+    if (b.type === "water" || x < b.left - r || x > b.right + r || z < b.back - r || z > b.front + r) continue;
+    const over = inside(b.p, x, z);
+    if (!over && edge(b.p, x, z).d >= r) continue;
+    const roof = roofOf(b);
+    if (!roof || crest(roof, x, z, r) > feet + stepUp) return Infinity;
+    if (over) top = Math.max(top, crest(roof, x, z, 0));
+  }
+  return top;
+}
+export function footing(x, z, feet) {
+  const top = deck(x, z, feet);
+  return top && top < Infinity ? top : ground(x, z);
+}
+// Given the height of the feet, walkable roofs below them no longer count as something to clear.
+export function skyline(x, z, r, feet = 0) {
   // The hand-modelled entrance block has no footprint of its own.
   let top = abs(x) < 25 + r && z < -4 + r && z > -33 - r ? 20 : 0;
   if (gates.some((g) => hypot(g.x - x, g.z - z) < 16 + r)) top = Math.max(top, 14);
   for (const b of nearby(x, z)) {
     if (x < b.left - r || x > b.right + r || z < b.back - r || z > b.front + r) continue;
-    if (inside(b.p, x, z) || edge(b.p, x, z).d < r) top = Math.max(top, rooftop(b));
+    if (!inside(b.p, x, z) && edge(b.p, x, z).d >= r) continue;
+    const roof = feet > lowestRoof && roofOf(b);
+    const height = roof ? crest(roof, x, z, r) : rooftop(b);
+    if (!roof || height > feet) top = Math.max(top, height);
   }
   return top;
 }
