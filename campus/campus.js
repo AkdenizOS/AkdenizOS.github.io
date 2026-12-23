@@ -219,6 +219,8 @@ export function castDirection(x, z) {
 }
 const special = new Map([
   ["Olbia Çarşı", marketEntry],
+  ["İletişim Fakültesi", { x: -171.4, z: -400, angle: 0, gap: 29 }],
+  ["CEYPARK", { x: -553, z: -715, angle: 0, gap: 38 }],
   ["Yakut", { x: 160, z: 298.5, angle: -1.384 }],
   ["Teknokent Ar-Ge 1", { x: 415, z: -420, angle: PI / 2 }],
   ["UluğBey", { x: 405, z: -333.75, angle: PI / 2 }],
@@ -306,19 +308,38 @@ function strip(m, x, z, u, v, w, c, y) {
     b = ((x - u) * w) / (2 * l);
   m.face(c, [x + a, y, z + b], [u + a, y, v + b], [u - a, y, v - b], [x - a, y, z - b]);
 }
-function field(m, { p, sport }) {
+const redCourts = new Set([425183405, 425183471]);
+function field(m, { id, p, sport }) {
   if (p.length !== 8) return;
   const pt = (u, v) => [
     p[0] + (p[2] - p[0]) * u + (p[6] - p[0]) * v,
     p[1] + (p[3] - p[1]) * u + (p[7] - p[1]) * v
   ];
-  const line = (a, b) => strip(m, ...a, ...b, 0.155, 0xfaf2df, 0.992);
+  const line = (a, b) => strip(m, ...a, ...b, 0.155, 0xfaf2df, sport === "tennis" ? 1.015 : 0.992);
+  const long = hypot(p[2] - p[0], p[3] - p[1]) > hypot(p[6] - p[0], p[7] - p[1]);
+  const q = (a, b) => (long ? pt(a, b) : pt(b, a));
+  if (sport === "tennis") {
+    // The four courts beside the outdoor pool form two pairs in the aerial view.
+    const blue = id === 425183402 || id === 425183459;
+    const red = redCourts.has(id);
+    const corner = (a, b) => {
+      const [x, z] = q(a, b);
+      return [x, 0.986, z];
+    };
+    if (blue || red) {
+      m.face(blue ? 0x396fb5 : 0x669574, corner(0.18, 0.2), corner(0.82, 0.2), corner(0.82, 0.8), corner(0.18, 0.8));
+    }
+    for (const v of [0.2, 0.275, 0.725, 0.8]) line(q(0.18, v), q(0.82, v));
+    for (const u of [0.18, 0.82]) line(q(u, 0.2), q(u, 0.8));
+    for (const u of [0.33, 0.67]) line(q(u, 0.275), q(u, 0.725));
+    line(q(0.33, 0.5), q(0.67, 0.5));
+    line(q(0.5, 0.15), q(0.5, 0.85));
+    return;
+  }
   for (const v of [0.035, 0.965]) {
     line(pt(0.035, v), pt(0.965, v));
     line(pt(v, 0.035), pt(v, 0.965));
   }
-  const long = hypot(p[2] - p[0], p[3] - p[1]) > hypot(p[6] - p[0], p[7] - p[1]);
-  const q = (a, b) => (long ? pt(a, b) : pt(b, a));
   line(q(0.5, 0.035), q(0.5, 0.965));
   if (sport === "soccer") {
     for (let i = 0; i < 24; i++) {
@@ -341,7 +362,8 @@ function field(m, { p, sport }) {
 function terrain(m) {
   for (const a of areas)
     if (a.type !== "water") {
-      polygon(m, a.p, ...surfaces[a.type]);
+      if (redCourts.has(a.id)) polygon(m, a.p, 0xa95050, 0.98);
+      else polygon(m, a.p, ...surfaces[a.type]);
       if (a.type === "pitch") field(m, a);
     }
   m.face(0x9dc76e, [-1800, 0.94, -1800], [-1800, 0.94, 1800], [1800, 0.94, 1800], [1800, 0.94, -1800]);
@@ -458,11 +480,12 @@ function roadSurface(m, segments) {
   }
 }
 function busStop(m, x, z) {
-  m.box(0x32677a, x, 3.55, z, 3.8, 0.2, 1.5);
+  m.box(0xeeeae2, x, 3.55, z, 3.8, 0.2, 1.5);
   m.box(0x76a7ae, x, 2.24, z - 0.56, 3.35, 2.35, 0.05);
   for (const dx of [-1.7, 1.7]) m.box(0x304b58, x + dx, 2.22, z - 0.53, 0.12, 2.48, 0.12);
   m.box(0xc78b50, x, 1.46, z - 0.21, 2.8, 0.11, 0.45);
-  m.box(0xffcd58, x, 3.55, z + 0.76, 2, 0.12, 0.03);
+  m.box(0x315885, x, 3.55, z + 0.76, 3.8, 0.16, 0.03);
+  for (const dx of [-1.12, 1.12]) m.box(0x525860, x + dx, 1.2, z - 0.21, 0.1, 0.48, 0.34);
 }
 const flora = new Map();
 for (const b of [...roads, ...areas]) cache(b, flora);
@@ -475,6 +498,13 @@ function trees(i, j) {
   const id = key(i, j);
   if (groves.has(id)) return groves.get(id);
   const items = [];
+  // Use the same tree records for the Ceypark planting ring and trunk collisions.
+  if (i === Math.floor(-553 / cell) && j === Math.floor(-721 / cell)) {
+    for (let k = 0; k < 10; k++) {
+      const a = k * TAU / 10;
+      items.push({ x: -553 + 14 * cos(a), z: -721 + 14 * sin(a), h: 5.6 + k % 3, style: k % 2 ? 0.97 : 0.67 });
+    }
+  }
   let seed = (i * 57331 + j * 149 + 673) >>> 0;
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const local = flora.get(id) || [];
@@ -486,6 +516,7 @@ function trees(i, j) {
       odds = rand();
     if (
       odds > groveDensity ||
+      (abs(x + 553) < 19 && abs(z + 721) < 19) ||
       gates.some(g => abs(g.x-x)<20 && abs(g.z-z)<20) ||
       inMarket(x, z) ||
       (x > 388 && x < 422 && z > -448 && z < -297) ||
@@ -502,7 +533,8 @@ function trees(i, j) {
         const a = sin(spot.angle),
           b = cos(spot.angle),
           along = -a * dx - b * dz;
-        return along >= -8 && along < (spot.gap || 6) && abs(dx * b - dz * a) < 4;
+        const clearance = spot.gap >= 12 ? 5 + h * 0.34 : 4;
+        return along >= -8 && along < (spot.gap || 6) && abs(dx * b - dz * a) < clearance;
       })
     )
       continue;
@@ -613,10 +645,9 @@ function approaches(m) {
   for (const { spot } of stops) {
     if (!spot.gap || spot === marketEntry || gates.some(g => g.spot === spot)) continue;
     const { x, z, angle, gap } = spot;
-    const length = Math.min(22, gap);
     const a = x - gap * sin(angle),
       b = z - gap * cos(angle);
-    strip(m, a, b, a + length * sin(angle), b + length * cos(angle), 4.8, 0xe5d2ae, 0.989);
+    strip(m, a, b, x, z, 4.8, 0xe5d2ae, 0.989);
     strip(m, a, b, a + 3 * sin(angle), b + 3 * cos(angle), 9, 0xe5d2ae, 0.989);
   }
 }

@@ -113,10 +113,170 @@ function entry(m, kind, w, h) {
   }
 }
 
-function facade(m, { kind, w, h, floors, detail, primary, shade, fill, trim }) {
+// Facade details follow the close views in docs/campus-references.md.
+// Each finish applies to the mapped building, not to unrelated university blocks.
+const facultyFinishes = {
+  "Fen Fakültesi": [ivory, 0x43838a, 4],
+  "Ziraat Fakültesi": [limestone, ivory, 3],
+  "Hukuk Fakültesi": [0xbb7559, ivory, 3],
+  "Spor Bilimleri Fakültesi": [0xe1e0da, 0xa03940, 3],
+  "Turizm Fakültesi": [0xe7b55a, slate, 4],
+  "İlahiyat Fakültesi": [limestone, 0x388b88, 4],
+  "Güzel Sanatlar Fakültesi": [white, 0xb6c2c6, 4],
+  "Eğitim Fakültesi": [ivory, 0x50849b, 4],
+  "Tıp Fakültesi": [ivory, white, 4],
+  "Hemşirelik Fakültesi": [stone, white, 4],
+  "Edebiyat Fakültesi": [ivory, slate, 4],
+  "İktisadi ve İdari Bilimler Fakültesi": [limestone, stone, 4],
+  "Mimarlık Fakültesi": [0xe7d3ab, ivory, 3],
+  "Su Ürünleri Fakültesi": [ivory, white, 3]
+};
+
+function facultyEntry(m, name, w, h, high) {
+  const law = name === "Hukuk Fakültesi",
+    tourism = name === "Turizm Fakültesi",
+    theology = name === "İlahiyat Fakültesi",
+    economics = name === "İktisadi ve İdari Bilimler Fakültesi",
+    medicine = name === "Tıp Fakültesi";
+  const width = Math.min(w - 1, medicine ? 7 : economics ? 16 : 11);
+  const top = high ? h - 0.28 : 4.64;
+  const frame = law ? 0x854331 : theology ? 0x188d91 : tourism ? slate : ivory;
+  m.box(frame, 0, top / 2, 0.105, width, top, 0.21);
+  m.box(frame, 0, (top + 3.2) / 2, 0.61, width, top - 3.2, 0.86);
+  m.box(slate, 0, 3.19, 0.74, width - 0.38, 0.09, 1.24);
+  const glassTop = law ? 3.6 : top - 0.28;
+  panel(m, 0x305563, 0, (glassTop + 3.2) / 2, 1.05, width - 0.88, glassTop - 3.2);
+  for (let j = 0; j < 6; j++) {
+    const span = (width - 0.88) / 6;
+    const x = (j - 2.5) * span;
+    panel(m, j === 2 || j === 3 ? 0x264352 : glass[j % 3], x, 1.57, 0.227, span - 0.08, 3.04);
+    panel(m, ivory, x, 2.46, 0.244, span, 0.062);
+    panel(m, white, x, 0.14, 0.244, span - 0.12, 0.11);
+    panel(m, ivory, x - span / 2, (glassTop + 3.2) / 2, 1.09, 0.08, glassTop - 3.2);
+    if (j === 2 || j === 3) panel(m, white, Math.sign(x) * 0.16, 1.27, 0.26, 0.05, 0.68);
+  }
+  for (let y = 3.15; y < glassTop; y += 1.8) panel(m, ivory, 0, y, 1.1, width - 0.8, 0.08);
+  if (name === "Ziraat Fakültesi") {
+    m.box(limestone, 0, 4.88, 1.22, width + 0.64, 0.54, 2.64);
+    for (const side of [-1, 1]) m.box(ivory, side * (width / 2 - 0.16), 2.32, 0.17, 0.76, 4.64, 0.34);
+  }
+  if (medicine) {
+    m.box(white, 0, 3.26, 1.46, width, 0.14, 2.6);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 4; i++) m.box(ivory, side * 3.32, 3.53, 0.63 + i * 0.54, 0.13, 0.54, 0.1);
+  }
+  if (law) {
+    for (let i = -8; i <= 8; i++) panel(m, 0x673728, i * 0.6, (top + 3.65) / 2, 1.06, 0.042, top - 3.65);
+  } else if (theology) {
+    m.box(limestone, 0, 9.5, 1.15, 8, 7.2, 0.3);
+    for (let j = -5; j <= 5; j++)
+      for (let i = -5; i <= 5; i++)
+        m.at(pose(i * 0.67, 9.5 + j * 0.61, 1.32, 0, 0, PI / 4), () => panel(m, slate, 0, 0, 0, 0.34, 0.34));
+  } else if (tourism) {
+    const tile = [0x2e7085, 0x5e9eaa, 0xb36c45, 0xd0a45b, 0x467873];
+    for (let i = 0; i < 24; i++) {
+      const x = width * ((i + 0.5) / 24 - 0.5);
+      panel(m, tile[i % 5], x, 3.83, 1.14, width / 24, 1.15);
+      panel(m, tile[(i + 2) % 5], x, 3.47, 1.15, width / 24, 0.42 + 0.27 * sin(i * 0.8));
+    }
+  }
+  if (name === "Spor Bilimleri Fakültesi") {
+    for (const side of [-1, 1])
+      for (let j = 0; j < 3; j++) {
+        const x = side * (8 + j * 1.15);
+        m.box(ivory, x, 0.52, 0.19, 1.08, 0.8, 0.34);
+        for (let i = -2; i <= 2; i++) panel(m, slate, x, 0.52 + i * 0.1, 0.37, 0.72, 0.05);
+      }
+  }
+  if (economics) {
+    const r = width / 2;
+    for (let j = -6; j < 6; j++) {
+      const a = (j + 0.5) * PI / 24;
+      m.at(pose(r * sin(a), 4.42, r * (cos(a) - 0.68), a), () =>
+        m.box(stone, 0, 0, -0.73, r * PI / 24 + 0.02, 1.85, 1.5)
+      );
+    }
+    sign(m, "İİBF", 4.48, 2.65, 2.8, 0.74, slate);
+    return;
+  }
+  const label = name.toLocaleUpperCase("tr");
+  const y = tourism ? 5.1 : law ? 4.98 : 3.94;
+  if (!law) m.box(name === "Fen Fakültesi" ? blue : ivory, 0, y, 1.19, width, 1.28, 0.32);
+  if (name !== "Mimarlık Fakültesi") sign(m, label, y, 1.39, Math.min(width * 0.9, label.length * 0.6), 0.62, law || name === "Fen Fakültesi" ? ivory : tourism ? slate : red);
+}
+
+// The two rounded wings and the recessed central link are separate OSM rings.
+function communication(m, w, h, detail, link) {
+  const split = h * 0.54;
+  panel(m, 0x30515c, 0, h / 2, 0, w, h);
+  if (!link) panel(m, 0x823940, 0, (split + h) / 2, 0.02, w, h - split);
+  for (const y of [split, h - 0.2]) panel(m, white, 0, y, 0.05, w, 0.4);
+  if (!detail) return;
+  const n = Math.max(3, round(w / 0.88));
+  for (let i = 0; i < n; i++) {
+    const x = (i + 0.5 - n / 2) * w / n;
+    panel(m, glass[i % 3], x, (split + h) / 2, 0.06, w / n - 0.25, h - split - 0.42);
+    if (!link) m.box(i % 4 === 1 ? 0xb74e40 : 0x962338, x - w / n * 0.4, (split + h) / 2, 0.17, 0.14, h - split - 0.4, 0.3);
+    panel(m, ivory, x, split / 2, 0.06, 0.065, split);
+  }
+  m.box(ivory, 0, split, 0.21, w + 0.09, 0.48, 0.75);
+  const columns = link ? 2 : Math.max(1, round(w / 5));
+  for (let i = 0; i < columns; i++)
+    m.lathe(white, (i + 0.5 - columns / 2) * w / columns, 0, 0.22, [[0.31, 0], [0.31, split]], 8);
+  if (link && w < 15) {
+    for (const side of [-1, 1]) {
+      panel(m, slate, side * 1.23, 1.66, 0.1, 2.42, 3.32);
+      panel(m, glass[2], side * 1.23, 1.66, 0.13, 2.26, 3.18);
+      panel(m, ivory, side * 0.18, 1.35, 0.16, 0.08, 0.92);
+    }
+    m.box(ivory, 0, 4.1, 0.65, w, 1.48, 1.42);
+    sign(m, "İLETİŞİM FAKÜLTESİ", 4.1, 1.38, 11, 0.71, red);
+  }
+}
+
+function ceypark(m, w, h, detail, courtyard, entrance) {
+  panel(m, courtyard ? slate : ivory, 0, h / 2, 0, w, h);
+  panel(m, stone, 0, h - 0.21, 0.04, w, 0.42);
+  if (!courtyard || !detail) return;
+  const bays = Math.max(1, round(w / 3));
+  for (let i = 0; i < bays; i++) {
+    const x = w * ((i + 0.5) / bays - 0.5);
+    const door = i % 3 === 1;
+    panel(m, door ? 0x263944 : glass[i % 3], x, 1.72, 0.03, w / bays - 0.16, 3.22);
+    panel(m, ivory, x, 2.53, 0.06, w / bays - 0.16, 0.06);
+    panel(m, door ? ivory : slate, x, 1.26, 0.08, 0.07, 2.52);
+    if (door) {
+      for (const side of [-1, 1]) panel(m, ivory, x + side * 0.19, 1.22, 0.1, 0.05, 0.6);
+    } else {
+      panel(m, 0x956443, x, 0.33, 0.11, w / bays - 0.12, 0.66);
+    }
+    m.box(slate, x, 3.74, 1.94, 0.12, 0.23, 4);
+    m.box(0xddd8c9, x, 3.77, 1.94, w / bays - 0.13, 0.07, 3.88);
+  }
+  m.box(slate, 0, 3.68, 3.91, w + 0.4, 0.27, 0.17);
+  if (entrance) {
+    m.box(ivory, 0, 4.38, 3.87, 8, 1.2, 0.2);
+    sign(m, "CEYPARK", 4.38, 4.01, 6, 0.75, slate);
+  }
+}
+
+function courtyardPaving(m) {
+  const point = (i, r) => [-553 + r * cos(i * TAU / 40), 1.018, -721 + r * sin(i * TAU / 40)];
+  const rings = [[4, 10, stone], [10, 11, slate], [11, 19, 0xc4b8a2]];
+  for (let i = 0; i < 40; i++) {
+    for (const [r, outer, color] of rings) {
+      m.face(i % 5 === 0 ? ivory : color, point(i, r), point(i + 1, r), point(i + 1, outer), point(i, outer));
+    }
+  }
+}
+
+function facade(m, { name, kind, w, h, floors, detail, primary, shade, fill, trim }) {
   panel(m, fill, 0, h / 2, 0, w, h);
   if (w < 1.2 || h < 2.3) return;
   const floor = h / floors;
+  const architecture = name === "Mimarlık Fakültesi";
+  const studio = name === "Güzel Sanatlar Fakültesi";
+  const high = primary && name && /Hukuk|İlahiyat|Turizm|Eğitim|Hemşirelik|Edebiyat|Güzel Sanatlar/.test(name);
   if (kind === "hospital" && w > 12) {
     for (const d of [-1, 1]) panel(m, 0xb0403b, d * (w / 2 - 0.87), h / 2, 0.126, 1.06, h);
     if (detail && floors > 3)
@@ -126,7 +286,8 @@ function facade(m, { kind, w, h, floors, detail, primary, shade, fill, trim }) {
   const ribbon = shopping || kind === "hospital" || kind === "rectorate" || kind === "dining";
   const labs = kind === "faculty";
   const gym = kind === "sports";
-  const bays = Math.max(1, round(w / (shopping ? 3.7 : labs ? 3.1 : 3.38)));
+  const spacing = architecture ? 2.34 : studio ? 2.68 : labs ? 3.1 : shopping ? 3.7 : 3.38;
+  const bays = Math.max(1, round(w / spacing));
   const span = (w - 0.46) / bays;
   if (detail) {
     panel(m, stone, 0, 0.26, 0.016, w, 0.52);
@@ -141,8 +302,17 @@ function facade(m, { kind, w, h, floors, detail, primary, shade, fill, trim }) {
       panel(m, trim, 0, y - size / 2 - 0.14, 0.039, w, 0.235);
     for (let i = 0; i < bays; i++) {
       const x = (i + 0.5 - bays / 2) * span;
-      const pane = ribbon ? span - 0.17 : span * 0.61;
+      const pane = ribbon ? span - 0.17 : span * (studio || architecture ? 0.47 : 0.61);
       if (pane < 0.46) continue;
+      if (primary && name && (j === 0 || high) && Math.abs(x) + pane / 2 < 5.4) continue;
+      if (architecture && primary && j === floors - 1 && Math.abs(x) > 4 && Math.abs(x) < 16) {
+        m.box(stone, x, y, 0.41, span, size + 1.08, 0.86);
+        panel(m, ivory, x, y, 0.86, pane + 0.34, size + 0.32);
+        panel(m, glass[0], x, y, 0.87, pane, size);
+        panel(m, ivory, x, y + 0.59, 0.88, pane, 0.08);
+        m.box(ivory, x, y - size / 2 - 0.72, 0.33, 0.27, 0.42, 0.59);
+        continue;
+      }
       if (ribbon) panel(m, ivory, x - span / 2, y, 0.066, 0.11, size);
       else panel(m, trim, x, y, 0.034, pane + 0.235, size + 0.226);
       panel(m, glass[(i + 2 * j) % 5], x, y, 0.061, pane, size);
@@ -150,7 +320,7 @@ function facade(m, { kind, w, h, floors, detail, primary, shade, fill, trim }) {
         panel(m, white, x, y + 0.18, 0.078, pane, 0.057);
         panel(m, ivory, x, y, 0.081, 0.072, size);
       }
-      if (labs && j > 0 && j < floors - 1)
+      if (labs && !name && j > 0 && j < floors - 1)
         m.face(
           0x989fa4,
           [x - pane * 0.61, y + size / 2 + 0.16, 0],
@@ -163,8 +333,14 @@ function facade(m, { kind, w, h, floors, detail, primary, shade, fill, trim }) {
   if (!detail) return;
   if (w > 7) {
     for (const d of [-1, 1]) panel(m, labs ? ivory : trim, d * (w / 2 - 0.23), h * 0.49, 0.104, 0.43, h * 0.98);
+    if (primary && (architecture || studio)) {
+      const label = name.toLocaleUpperCase("tr");
+      m.box(ivory, 0, h + 0.42, 0.03, 17, 1.03, 0.36);
+      sign(m, label, h + 0.42, 0.24, 15, 0.77, red);
+    }
     if (shade) shopfront(m, w);
     else if (primary && h > 3.35 && !shopping) {
+      if (name) return facultyEntry(m, name, w, h, high);
       entry(m, kind, w, h);
       landmark(m, kind, w, h);
     }
@@ -218,8 +394,12 @@ export function buildingModel(m, b, detail) {
       entrance = i;
     }
   }
-  const [fill, trim, levels] = styles[kind] || [stone, ivory, Math.abs(signed) < 510 ? 1 : 2];
-  const h = b.h || (kind === "sports" ? 10.5 : kind === "industrial" ? 6.2 : (b.levels || levels) * 3.63);
+  const facultyName = b.name?.replace(/ (?:[AB]|[1-4]\.) Blok$/, "");
+  const finish = facultyFinishes[facultyName];
+  const market = b.name === "CEYPARK";
+  const [fill, trim, levels] = finish || styles[kind] || [stone, ivory, Math.abs(signed) < 510 ? 1 : 2];
+  const fixedHeight = market ? 5.2 : kind === "sports" ? 10.5 : kind === "industrial" ? 6.2 : 0;
+  const h = b.h || fixedHeight || (b.levels || levels) * 3.63;
   const floors = kind === "sports" || kind === "industrial" ? 1 : clamp(b.levels || round(h / 3.63), 1, 14);
   const top = triangles(p);
   const point = (i) => [p[2 * i], base + h, p[2 * i + 1]];
@@ -234,10 +414,17 @@ export function buildingModel(m, b, detail) {
     // Yakut's courtyard has two long arcades, one on each side of the U.
     const shade = kind === "yakut" && w > 80 && w < 96;
     // Local +Z faces the street regardless of the source ring winding.
-    m.at(pose(p[i] + dx / 2, base, p[i + 1] + dz / 2, atan2(-dz, dx) + (signed > 0 ? PI : 0)), () =>
-      facade(m, { kind, w, h, floors, detail, primary, shade, fill, trim })
-    );
+    m.at(pose(p[i] + dx / 2, base, p[i + 1] + dz / 2, atan2(-dz, dx) + (signed > 0 ? PI : 0)), () => {
+      if (market) {
+        // The concave chain of the surveyed ring faces the circular court.
+        return ceypark(m, w, h, detail, i >= 38 && i <= 56, i === 46);
+      }
+      if (b.id === 431525968 || b.id === 431525969 || b.id === 431525992)
+        return communication(m, w, h, detail, b.id === 431525992);
+      facade(m, { name: finish && facultyName, kind, w, h, floors, detail, primary, shade, fill, trim });
+    });
   }
+  if (market) courtyardPaving(m);
   if (kind === "yakut") yakut(m, detail);
   if (kind === "rectorate") rectorTower(m, h, detail);
 }
@@ -861,12 +1048,14 @@ function monument(m) {
 // Stroke letters remain readable around the arch without loading a web font.
 const strokes = {
   A: "044084 2262",
-  B: "0400608172440473846404",
+  B: "040060817202 62736404",
   C: "8060200103246483",
   Ç: "8060200103246483 4455",
   D: "04005081835404",
   E: "80000484 0272",
   F: "800004 0272",
+  G: "80602001032464838252",
+  Ğ: "81612112242464838252 204160",
   H: "0004 8084 0282",
   I: "4044",
   İ: "4144 4040",
@@ -916,6 +1105,10 @@ function shopfront(m, w) {
     const x = (j + 0.5) * span - w / 2;
     const color = [0x95322c, 0x2f5b55, 0x374259, 0x9b6745][j % 4];
     m.box(wood, x, 3.77, 1.87, span - 0.12, 0.18, 3.73);
+    if (j % 3 !== 1) {
+      m.at(pose(x, 3.47, 4.13, 0, 0.34), () => m.box(0x993538, 0, 0, 0, span - 0.13, 0.09, 1.62));
+      panel(m, 0x812731, x, 3.08, 4.91, span - 0.13, 0.26);
+    }
     m.box(0xdfccb0, x, 3.86, 1.87, span - 0.25, 0.13, 3.59);
     m.box(color, x, 4.45, 0.22, span - 0.36, 0.82, 0.42);
     for (const d of [-1, 1]) {
@@ -1009,7 +1202,9 @@ function yakut(m, detail) {
       }
       for (let j = 0; j < 7; j++)
         for (let i = -8; i < 8; i++)
-          m.box((j + i) % 2 ? 0xbb7557 : 0xc8865c, i + 0.5, 0.006, j + 0.5, 0.928, 0.012, 0.928);
+          m.at(pose(i + 0.5, 0.012, j + 0.5, 0, -PI / 2), () =>
+            panel(m, (j + i) % 2 ? 0xb2786b : 0xe9dfce, 0, 0, 0, 0.965, 0.965)
+          );
       sign(m, "YAKUT ÇARŞI", 6.08, 0.139, 6.28, 0.59, 0x88253a, 4.07);
     }
   });

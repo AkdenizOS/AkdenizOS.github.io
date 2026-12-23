@@ -323,26 +323,31 @@ function cypress(m, x, y, z) {
 
 function terraceGarden(m, side) {
   const z = top - 0.63;
-  cypress(m, side * 7.52, landing, z);
-  m.box(ivory, side * 12.84, landing + 0.24, z, 9.26, 0.48, 0.84);
-  m.box(0x66574c, side * 12.84, landing + 0.49, z, 9.13, 0.03, 0.72);
+  // Keep the horizontal terrace rails visible above the planting bed.
+  m.lathe(
+    ivory,
+    side * 7.52,
+    landing,
+    z,
+    [
+      [0.34, 0],
+      [0.34, 0.11],
+      [0.21, 0.17],
+      [0.21, 0.85],
+      [0.31, 0.94],
+      [0.28, 1.02],
+      [0.43, 1.22],
+      [0.46, 1.31],
+      [0.39, 1.34],
+      [0.33, 1.18]
+    ],
+    14
+  );
+  m.box(ivory, side * 12.84, landing + 0.17, z, 9.26, 0.34, 0.84);
+  m.box(0x66574c, side * 12.84, landing + 0.35, z, 9.13, 0.03, 0.72);
   for (let j = 0; j < 21; j++) {
-    const x = side * (8.51 + 0.43 * j),
-      y = landing + 0.8 + 0.11 * cos(j * 1.6);
-    m.ball([0x3d7647, 0x5b9349, 0x42754c][j % 3], x, y, z, 0.5, 0.44 + 0.16 * sin(j * 1.8), 0.5, 7);
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.4 + j;
-      m.ball(
-        j % 6 < 3 ? 0xfff3da : 0xd54884,
-        x + 0.31 * sin(a),
-        y + 0.34 + 0.11 * cos(a),
-        z + 0.37 * cos(a),
-        0.109,
-        0.113,
-        0.12,
-        5
-      );
-    }
+    const x = side * (8.51 + 0.43 * j);
+    m.ball([0x3d7647, 0x5b9349, 0x42754c][j % 3], x, landing + 0.43, z, 0.39, 0.17 + 0.05 * sin(j * 1.8), 0.34, 6);
   }
 }
 
@@ -385,8 +390,8 @@ function staircase(m) {
     m.face(ivory, point(0, 0, 0.94), point(1, 0, 0.94), point(1, parapet, 0.94), point(0, parapet, 0.94));
     m.face(stone, point(0, 0, 0), point(0, parapet, 0), point(0, parapet, 0.94), point(0, 0, 0.94));
     m.beam(white, point(0, parapet / 2, 0.93), end, 0.105, 0.105, 8);
-    m.beam(iron, point(0, 0.04, 1.03), point(1, 0.04, 1.09), 0.036);
-    for (let i = 0; i <= 6; i++) m.beam(iron, point(i / 6, 0.04, 0.9), point(i / 6, 0.04, 1.06), 0.026);
+    m.beam(iron, point(0, -0.055, 0.8), point(1, -0.055, 0.8), 0.043);
+    for (let i = 0; i <= 6; i++) m.beam(iron, point(i / 6, 0, 0.8), point(i / 6, -0.055, 0.8), 0.026);
     const x = side * (halfWidth(0) + parapet / 2);
     m.box(0xc5bdb0, x, base + 0.62, bottom, 0.61, 1.24, 0.64);
     for (const [dy, size] of [
@@ -433,7 +438,7 @@ function curtain(m, glass, detail) {
     const a = -angle + (2 * angle * i) / n,
       b = a + (2 * angle) / n;
     if (glass) {
-      band(i, [0x163a42, 0x1c4447, 0x102e38, 0x163b3f][i % 4], 0, 6.79, 5.88);
+      band(i, [0x246264, 0x286968, 0x20595e, 0x246263][i % 4], 0, 6.79, 5.88);
       continue;
     }
     band(i, i % 2 ? 0xd4d5d5 : 0xd1d3d4, 0.36, 12.57, 1.36);
@@ -453,10 +458,7 @@ function curtain(m, glass, detail) {
     const steel = 0x20303c;
     m.beam(steel, arc(a, 0.025, 6.78), arc(a, 0.025, 12.61), 0.047, 0.047, 5);
     m.beam(0xabaeb1, arc(a, 0.37, 12.59), arc(a, 0.37, 13.93), 0.012, 0.012, 4);
-    for (const y of [7.06, 8.7, 9.66, 10.63, 11.76, 12.5]) {
-      const h = y === 9.66 ? 0.11 : 0.047;
-      band(i, steel, 0.03, y, h);
-    }
+    for (let row = 1; row < 6; row++) band(i, steel, 0.03, 6.79 + row * 0.96, 0.04);
   }
   if (glass) return;
   m.box(wall, 0, 7.38, -22.08, 20.8, 13.06, 2.9);

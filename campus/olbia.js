@@ -279,8 +279,8 @@ function shop(m, w, i) {
           ivory
         )
       );
-    for (let k = 0; k < 7; k++)
-      m.box(k % 2 ? ivory : accent, x + gap * (k - 3) * 0.108, 2.46, 0.23, gap * 0.11, 0.13, 0.42);
+    const pier = x - gap * 0.45;
+    m.box(ivory, pier, 0.004, 1.52, 0.26, 0.014, 2.87);
     for (let k = 0; k < 8; k++)
       m.box(k % 2 ? 0xc8ae84 : 0xae936f, x - gap * 0.425, 0.19 + 0.39 * k, 0.07, gap * 0.133, 0.37, 0.17);
     m.box(0x385861, x, 1.31, 0, gap * 0.72, 2.56, 0.16);
@@ -291,15 +291,27 @@ function shop(m, w, i) {
     m.box(wood, x + door, 0.37, 0.1, gap * 0.32, 0.12, 0.17);
     m.box(wood, x, 1.31, 0.105, 0.09, 2.63, 0.09);
     m.box(wood, x, 2.11, 0.11, gap * 0.76, 0.12, 0.1);
-    m.box(ivory, x - gap * 0.45, 1.52, 2.9, 0.38, 3.04, 0.38);
-    m.box(limestone, x - gap * 0.45, 0.37, 2.9, 0.46, 0.74, 0.46);
-    m.box(wood, x, 3.1, 2.9, gap + 0.19, 0.2, 0.19);
-    for (let k = 0; k < 6; k++) m.box(0xab7857, x + gap * (k / 6 - 0.42), 3.25, 1.63, 0.12, 0.17, 3.53);
+    for (const z of [0.27, 2.9]) {
+      m.box(0xb9ad9a, pier, 0.63, z, 0.4, 1.26, 0.4);
+      m.box(ivory, pier, 1.99, z, 0.36, 1.46, 0.36);
+      m.box(0xd4c8b6, pier, 2.86, z, 0.42, 0.36, 0.42);
+      const front = z === 0.27 ? z + 0.216 : z - 0.216;
+      m.face(
+        0x625b52,
+        [pier - 0.09, 2.77, front],
+        [pier + 0.09, 2.77, front],
+        [pier + 0.09, 2.95, front],
+        [pier - 0.09, 2.95, front]
+      );
+    }
+    m.box(0x807269, x, 3.1, 2.9, gap + 0.19, 0.2, 0.19);
+    for (let k = 0; k < 6; k++) m.box(0xa09384, x + gap * (k / 6 - 0.42), 3.25, 1.63, 0.12, 0.17, 3.53);
     if ((i + j) % 3 === 0) {
       for (let k = 0; k < 6; k++) {
-        const h = k * 0.48 + 0.56;
-        m.ball(k % 2 ? 0x57794a : 0x6a9244, x - gap * 0.45, h, 3.1, 0.39, 0.41, 0.31, 5);
-        m.ball(0xef5281, x - gap * 0.45 + 0.23, h + 0.11, 3.26, 0.205, 0.213, 0.18, 5);
+        const h = k * 0.48 + 0.56,
+          spread = k * 0.39;
+        m.ball(k % 2 ? 0x57794a : 0x6a9244, pier, h, 3.1, 0.33, 0.41, 0.31, 5);
+        m.ball(k % 2 ? 0xb04496 : 0x893e88, pier + spread, 3.05 + 0.22 * sin(k), 2.77, 0.36, 0.32, 0.44, 5);
       }
       m.ball(0x628342, x - 0.46, 3.37, 2.98, 1.37, 0.38, 0.59, 6);
     }
