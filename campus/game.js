@@ -1,5 +1,7 @@
 import { renderer, clamp, TAU } from "./world.js";
 import { setupExploration, skyLight } from "./explore.js";
+import { titleTour } from "./title.js";
+import { airborne, flightGear, flightPose, flightStep, takeOff } from "./flight.js";
 import { setupMapOverlay } from "./campus-map.js";
 import { cafeSeats, inMarket } from "./olbia.js";
 import { driveStep, rigs, vehicles } from "./vehicles.js";
@@ -157,6 +159,9 @@ export function createGame(events) {
     rooms = [],
     currentStop,
     nextStopCheck = 0;
+  let titled = false,
+    titleBlend = 0,
+    controlsTimer;
   const updateMapOverlay = setupMapOverlay(players, events.nameOf);
   const banner = $("#region");
   const graphics = $("#graphics");
@@ -188,6 +193,7 @@ export function createGame(events) {
       braking: false,
       vx: 0, vz: 0, vy: 0,
       landing: 0, sprint: 0,
+      flying: false, flyBlend: 0, lean: 0, pace: 0,
       ...coords,
       y: feet(coords.x, coords.z, coords.room),
       step: 0,
@@ -203,6 +209,9 @@ export function createGame(events) {
   let player = character(0, spawn);
   let biteAt = 0,
     fishCount = 0;
+  let gear,
+    flown = 0,
+    holdTime = 0;
   let jumpBuffer = 0,
     brakeTime = 0,
     angle = 0,
@@ -234,7 +243,7 @@ export function createGame(events) {
   const visibleWalkers = [];
   let localWalks = [], lastX = Infinity, lastZ = Infinity;
   function drawWalkers(dt, distance) {
-    if (player.room > 1) return;
+    if (player.room > 1 || player.jump > 30) return;
     if (!player.room && hypot(player.x - lastX, player.z - lastZ) > 10) {
       lastX = player.x;
       lastZ = player.z;
@@ -248,7 +257,7 @@ export function createGame(events) {
     for (const p of player.room ? corridor : localWalks) {
       followRoute(p, dt, player);
       const dx = p.x - player.x, dz = p.z - player.z;
-      const d = hypot(dx, dz);
+      const d = hypot(dx, dz, player.jump);
       if (d >= 42 || !r.visible(p.x, p.y + 1, p.z, 1.2)) continue;
       if (d < distance && (player.room || cameraGap(player.x, player.z, dx, dz) >= 1)) {
         near = p;
@@ -313,6 +322,9 @@ export function createGame(events) {
       seat: null,
       rod: 0,
       jump: 0,
+      flying: false,
+      flyBlend: 0,
+      lean: 0,
       run: 0,
       y: feet(x, z, room)
     });
@@ -376,13 +388,37 @@ export function createGame(events) {
       world = campus(r);
       models = students(r);
       rides = vehicles(r);
+      gear = flightGear(r);
       interiorDraw = interior(r);
-      setTimeout(() => { $("#controls").hidden = true; }, 8000);
     }
     refresh();
     active = true;
+    if (!titled) hideControlsLater();
     frame = requestAnimationFrame(loop);
     return true;
+  }
+  function hideControlsLater() {
+    controlsTimer ??= setTimeout(() => { $("#controls").hidden = true; }, 8000);
+  }
+  const tour = titleTour({ walkStep, greet: () => wave(player.id) });
+  function setTitle(open) {
+    if (titled === open) return;
+    titled = open;
+    if (open) Object.assign(player, { jump: 0, vy: 0, flying: false, flyBlend: 0, lean: 0 });
+    tour.cancel();
+    titleBlend = open || !reduced.matches ? 1 : 0;
+    // Entering starts from the opening aerial view and lands behind the player.
+    tour.show(player, 0, open && reduced.matches);
+    camY = player.y;
+    if (open) return;
+    const { x, z, yaw } = spawn;
+    Object.assign(player, { x, z, yaw, y: ground(x, z), vx: 0, vz: 0 });
+    camY = player.y;
+    if (active) hideControlsLater();
+  }
+  function leaveTitle(done) {
+    if (reduced.matches) done();
+    else tour.leave(done);
   }
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
@@ -430,11 +466,14 @@ export function createGame(events) {
           events.hint(b.passenger ? "Yolcusun · İnmek için E" : "Araçtan indin.", 1800);
         } else if (reset || !players.has(me) || player.id !== me) {
           // A connection may finish while the player is already exploring.
-          const exploring = player.room || hypot(player.x - spawn.x, player.z - spawn.z) > 0.4;
+          const { jump, vx, vy, vz, flying, flyBlend, lean } = player;
+          const inAir = flying ? { jump, vx, vy, vz, flying, flyBlend, lean } : {};
+          const exploring = flying || player.room || hypot(player.x - spawn.x, player.z - spawn.z) > 0.4;
           player = character(
             me,
             exploring ? { ...b, x: player.x, z: player.z, yaw: player.yaw, room: player.room } : b
           );
+          Object.assign(player, inAir);
           player.seat = seatAt(player);
           camY = player.y;
           lastPacket = null;
@@ -577,6 +616,7 @@ export function createGame(events) {
   }
   function action() {
     const { room, x, z, rod } = player;
+    if (player.flying) return ["", () => {}];
     if (player.passenger) return ["Araçtan in", events.unboard];
     if (player.vehicle) return ["Araçtan in", () => ride(0)];
     if (player.seat) return ["Ayağa kalk", stand];
@@ -639,6 +679,10 @@ export function createGame(events) {
   }
   function gameKey(e) {
     if (!active || document.querySelector("dialog[open]") || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (titled) {
+      if (e.key === "Enter" && !e.repeat && !document.activeElement.matches("button,a")) $("#enterCampus").click();
+      return;
+    }
     if (!$("#atlas").hidden) {
       if (e.key === "Escape" || (e.code === "KeyM" && !e.repeat && !document.activeElement.matches("input"))) {
         e.preventDefault();
@@ -707,7 +751,10 @@ export function createGame(events) {
         break;
       case "Space":
         if (player.vehicle) brake();
-        else jump();
+        else {
+          jump();
+          keys.add("fly");
+        }
         break;
       case "KeyR":
         if (player.room) $("#ready").click();
@@ -728,7 +775,10 @@ export function createGame(events) {
     canvas.focus();
   }
   window.addEventListener("keydown", gameKey);
-  window.addEventListener("keyup", (e) => keys.delete(e.code === "Space" ? "brake" : mappings[e.code]));
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space") keys.delete("fly");
+    keys.delete(e.code === "Space" ? "brake" : mappings[e.code]);
+  });
   window.addEventListener("blur", () => {
     resetInput();
     stopGameAudio();
@@ -771,13 +821,18 @@ export function createGame(events) {
   }
   hornButton.onclick = () => { canvas.focus(); honk(); };
   const jumpButton = $("#jump");
-  jumpButton.onclick = jump;
+  // Pointer presses jump at once so holding the button can continue into flight.
+  jumpButton.onclick = (e) => { if (!e.detail) jump(); };
   jumpButton.onpointerdown = (e) => {
-    if (!player.vehicle) return;
     jumpButton.setPointerCapture(e.pointerId);
-    brake();
+    if (player.vehicle) return brake();
+    jump();
+    keys.add("fly");
   };
-  jumpButton.onlostpointercapture = () => keys.delete("brake");
+  jumpButton.onlostpointercapture = () => {
+    keys.delete("brake");
+    keys.delete("fly");
+  };
   $("#prompt").onclick = interact;
   canvas.onclick = (e) => {
     if (e.pointerType === "mouse" && canvas.requestPointerLock && !document.pointerLockElement)
@@ -896,12 +951,23 @@ export function createGame(events) {
     const fast = keys.has("fast") || (stick != null && strength > 0.91);
     // Bound travel between collision checks even on a slow frame.
     const steps = Math.ceil(dt * (p.vehicle ? 90 : 60));
+    const rise = keys.has("fly");
     const step = dt / steps;
     for (let i = 0; i < steps; i++) {
       if (p.vehicle) {
         drive(step, dx, dz);
         if (!p.vehicle) break;
+      } else if (p.flying) {
+        flightStep(p, step, dx, dz, angle, rise, fast);
+        flown += hypot(p.vx, p.vz) * step;
       } else {
+        // A held jump opens the gown. A tap stays an ordinary jump.
+        holdTime = rise && !p.room ? holdTime + step : 0;
+        if (holdTime > 0.28 && p.jump) {
+          takeOff(p);
+          events.tone("jump", 240, 520, 0.3);
+          continue;
+        }
         if (jumpBuffer > 0 && !p.jump) {
           p.vy = 6.2;
           jumpBuffer = 0;
@@ -911,6 +977,9 @@ export function createGame(events) {
         walkStep(p, step, dx, dz, angle, fast);
       }
     }
+    if (p.flying || p.flyBlend) flightPose(p, p.flying, hypot(p.vx, p.vz), dt);
+    if (p.flying && !look && document.pointerLockElement !== canvas && dz <= 0.3)
+      angle = turn(angle, p.yaw - PI, 1 - Math.exp(-dt * 3));
   }
   function transmit(now) {
     const p = player;
@@ -934,13 +1003,14 @@ export function createGame(events) {
     if (player.seat && seatView != null)
       angle = turn(angle, seatView, reduced.matches ? 1 : 1 - Math.exp(-dt * 7));
     camY = toward(camY, player.y, 1 - Math.exp(-dt * 9));
-    const approach =
+    const air = player.flyBlend, pace = hypot(player.vx, player.vz);
+    const approach = (1 - air) * (
       player.vehicle || player.room || player.seat
         ? 0
         : clamp((23 - player.z) / 9, 0, 1) *
           clamp((player.z + 16) / 6, 0, 1) *
           clamp((12 - Math.abs(player.x)) / 5, 0, 1) *
-          clamp((cos(angle) - 0.5) * 2, 0, 1);
+          clamp((cos(angle) - 0.5) * 2, 0, 1));
     const lift = approach * Math.min(1.03, zoom * 0.143);
     const atTable = player.seat?.table;
     const follow = !reduced.matches && !player.room && !player.seat && !player.vehicle && !player.rod;
@@ -948,14 +1018,14 @@ export function createGame(events) {
     strideZoom = follow ? toward(strideZoom, player.sprint, blend) : 0;
     driftX = follow ? toward(driftX, player.vx * 0.046, blend) : 0;
     driftZ = follow ? toward(driftZ, player.vz * 0.046, blend) : 0;
-    const target = [player.x, camY + (atTable ? 1.26 : 1.58) + lift + 0.29 * player.jump - (follow ? 0.06 * player.landing : 0), player.z];
+    const target = [player.x, camY + (atTable ? 1.26 : 1.58) + lift + toward(0.29, 1, air) * player.jump - (follow ? 0.06 * player.landing : 0), player.z];
     const wide = approach * clamp((6 - player.z) / 11, 0, 1);
     let tilt =
-      (atTable && seatView != null ? 0.67 : pitch) - approach * (0.38 + clamp((12 - player.z) * 0.013, 0, 0.23));
+      (atTable && seatView != null ? 0.67 : pitch) - approach * (0.38 + clamp((12 - player.z) * 0.013, 0, 0.23)) + 0.1 * air;
     const parking = player.vehicle === 3 && player.reversing && !look && document.pointerLockElement !== canvas && !reduced.matches;
     if (parking) tilt = Math.max(tilt, 0.73);
     const length = atTable ? zoom * 0.79 : parking ? Math.max(zoom, 11) :
-      zoom + strideZoom * 0.55 + (player.vehicle ? 1.4 + Math.abs(player.speed) * 0.045 : 0);
+      zoom + strideZoom * 0.55 + (player.vehicle ? 1.4 + Math.abs(player.speed) * 0.045 : 0) + air * (1.6 + pace * 0.03);
     arm = toward(arm, length, 1 - Math.exp(-dt * 4));
     let obstruction = -PI / 2,
       reach = arm;
@@ -967,6 +1037,9 @@ export function createGame(events) {
         obstruction = Math.acos(clamp((gap - 0.21) / reach, 0, 1));
       }
       obstruction = Math.max(obstruction, aisleTilt(player.x, player.z, sin(angle), cos(angle), target[1], reach));
+      const above = clamp((player.jump - 5) / 8, 0, 1);
+      obstruction = toward(obstruction, -PI / 2, above);
+      reach = toward(reach, arm, above);
       tilt = Math.max(tilt, obstruction);
     }
     if (player.rod) tilt = Math.max(0.36, tilt);
@@ -976,18 +1049,30 @@ export function createGame(events) {
     const t = Math.max(tiltNow, obstruction, floorAngle);
     // Keep a view down the aisle even when the camera is pinned against a wall.
     const ahead = reach * clamp((obstruction - 0.78) * 0.28, 0, 0.21);
-    r.camera(
+    frameShot(
       [
         player.x - driftX + reach * cos(t) * sin(angle) + (player.rod ? 1.15 * cos(angle) : 0),
         target[1] + reach * sin(t),
         player.z - driftZ + reach * cos(t) * cos(angle) - (player.rod ? 1.15 * sin(angle) : 0)
       ],
       target,
-      Math.min(1, wide + strideZoom * 0.27),
+      Math.min(1, wide + strideZoom * 0.27 + (reduced.matches ? 0 : air * pace * 0.009)),
       atTable && seatView != null
         ? [atTable.x, target[1], atTable.z]
         : [target[0] - ahead * sin(angle), target[1], target[2] - ahead * cos(angle)]
     );
+  }
+  const mix = (a, b, f) => a.map((x, i) => toward(x, b[i], f));
+  // The title shot shares the player and courtyard with the game, so entering is one camera move.
+  function frameShot(eye, target, wide, aim) {
+    if (!titleBlend) return r.camera(eye, target, wide, aim);
+    const shot = tour.camera(player, canvas.clientWidth < canvas.clientHeight);
+    const f = titleBlend * titleBlend * (3 - 2 * titleBlend);
+    r.camera(mix(eye, shot.eye, f), target, toward(wide, 0, f), mix(aim, shot.aim, f));
+  }
+  function updateTitle(dt) {
+    if (titled && !reduced.matches) tour.step(player, dt, elapsed)?.();
+    else if (!titled && titleBlend) titleBlend = Math.max(0, titleBlend - dt / 2.4);
   }
   // Avoid repeating attribute mutations on every animation frame.
   function setHidden(el, hidden) {
@@ -996,14 +1081,15 @@ export function createGame(events) {
   function pin(p, el, face) {
     if (!el) return;
     const [cx, , cz] = r.eye();
-    const behindWall = !p.room && p !== player && cameraGap(cx, cz, p.x - cx, p.z - cz) < 1;
+    const flying = airborne(p.jump) || player.flying;
+    const behindWall = !p.room && !flying && p !== player && cameraGap(cx, cz, p.x - cx, p.z - cz) < 1;
     if (behindWall) {
       setHidden(el, true);
       return;
     }
     // Anchor to the rendered head so seats, jumps and steering share the same pose.
     const pt = r.project(face[12], face[13] + 0.35, face[14]);
-    setHidden(el, !pt || pt.depth > 25 || pt.y < 0 || pt.y > canvas.clientHeight);
+    setHidden(el, !pt || pt.depth > (flying ? 90 : 25) || pt.y < 0 || pt.y > canvas.clientHeight);
     if (!el.hidden) {
       el.style.transform =
         "translate3d(" + Math.round(pt.x) + "px," + (Math.round(pt.y) - 6) + "px,0) translate(-50%,-100%)";
@@ -1014,7 +1100,7 @@ export function createGame(events) {
     for (const p of players.values()) {
       if (p === player || p.passenger) continue;
       const b = p.target;
-      if (p.room !== b.room || hypot(p.x - b.x, p.z - b.z) > 10)
+      if (p.room !== b.room || hypot(p.x - b.x, p.z - b.z) > (airborne(b.jump) || p.flyBlend ? 70 : 10))
         Object.assign(p, b, { y: feet(b.x, b.z, b.room) });
       p.vehicle = b.vehicle;
       p.braking = b.braking;
@@ -1038,9 +1124,15 @@ export function createGame(events) {
       p.y = toward(p.y, feet(x, z, p.room), f);
       p.yaw = turn(p.yaw, b.yaw, f);
       p.jump = toward(p.jump, b.jump, f);
+      const flying = airborne(b.jump);
+      if (flying || p.flyBlend) {
+        p.pace = toward(p.pace, delta / dt, 1 - Math.exp(-dt * 6));
+        p.bank = toward(p.bank || 0, clamp(sin(b.yaw - p.yaw) * 4, -1, 1), 1 - Math.exp(-dt * 5));
+        flightPose(p, flying, p.pace, dt);
+      }
       if (b.rod === 3 && p.rod !== 3) p.caught = elapsed;
       p.rod = b.rod;
-      if (!p.vehicle) gait(p, delta, dt);
+      if (!p.vehicle) gait(p, flying ? 0 : delta, dt);
     }
     // Each passenger uses the driver's interpolated pose, regardless of roster order.
     for (const p of players.values()) {
@@ -1071,12 +1163,12 @@ export function createGame(events) {
           if (tag) setHidden(tag, true);
           continue;
         }
-        const d = hypot(player.x - p.x, player.z - p.z);
+        const d = hypot(player.x - p.x, player.z - p.z, player.jump - p.jump);
         if (d < distance) {
           near = p;
           distance = d;
         }
-        if (d > 42 || !r.visible(p.x, p.y + 1, p.z, 3)) {
+        if (d > (airborne(p.jump) ? 150 : 42) || !r.visible(p.x, p.y + p.jump + 1, p.z, 3)) {
           const tag = events.tag(p.id);
           if (tag) setHidden(tag, true);
           continue;
@@ -1087,6 +1179,8 @@ export function createGame(events) {
       if (p.vehicle && !p.passenger) rides(p, p === player ? canDrive : null);
       if (p === player) p.outfit = explore.outfit();
       const face = models(p, elapsed);
+      if (!p.vehicle) gear.gown(p, face, elapsed);
+      if (p === player && !reduced.matches) gear.wind(p, flown);
       const tag = events.tag(p.id);
       if (tag && p !== player && (p.passenger || player.driver === p.id)) setHidden(tag, true);
       else pin(p, tag, face);
@@ -1120,7 +1214,8 @@ export function createGame(events) {
       jumpButton.setAttribute("aria-label", player.vehicle ? "Fren" : "Zıpla");
     }
     const reverse = player.reversing ? "R · " : "";
-    const speed = player.vehicle ? reverse + Math.round(metresPerSecond * 3.6) + " km/sa" : "Araç";
+    const speed = player.vehicle ? reverse + Math.round(metresPerSecond * 3.6) + " km/sa"
+      : player.flying ? Math.round(hypot(player.vx, player.vz) * 3.6) + " km/sa" : "Araç";
     if (rideButton.children[1].textContent !== speed) rideButton.children[1].textContent = speed;
     const backText = room === 1 ? "← Avlu" : "← Koridor";
     if (back.textContent !== backText) back.textContent = backText;
@@ -1159,7 +1254,8 @@ export function createGame(events) {
       if (elapsed >= nextStopCheck) {
         const [stop, d] = nearestStop(x, z);
         currentStop = d < 72 ? stop : null;
-        if (d < 22) explore.discover(stop.name);
+        // Flying past is not a visit.
+        if (d < 22 && !player.flying) explore.discover(stop.name);
         nextStopCheck = elapsed + 0.5;
       }
       title = currentStop?.name || "";
@@ -1178,7 +1274,8 @@ export function createGame(events) {
     previous = now;
     elapsed += dt;
     const travel = player.travel;
-    if (!player.passenger) {
+    updateTitle(dt);
+    if (!player.passenger && !titled) {
       advance(dt);
       updateRod();
       transmit(now);
@@ -1198,7 +1295,8 @@ export function createGame(events) {
     else world.outdoor(player, lighting);
     drawActors(dt);
     updateMapOverlay(player, lighting, angle + PI);
-    locationInfo(player.vehicle && player.speed ? Math.abs(player.travel - travel) * 1000 / ms : 0);
+    // A scenic stop is not a visit and must not earn exploration points.
+    if (!titled) locationInfo(player.vehicle && player.speed ? Math.abs(player.travel - travel) * 1000 / ms : 0);
     r.paint(ambient, lighting);
   }
   function locationCourse() {
@@ -1207,6 +1305,8 @@ export function createGame(events) {
   return {
     start,
     stop,
+    setTitle,
+    leaveTitle,
     roster,
     wave,
     greet,

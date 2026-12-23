@@ -774,6 +774,7 @@ export function setupCove(app) {
     clear();
     game.stop();
     harbor.hidden = true;
+    harbor.classList.remove("arriving");
     $(".scene").hidden = false;
     app.updateTitle();
     history.replaceState(null, "", "#sayac");
@@ -781,26 +782,64 @@ export function setupCove(app) {
     if (fleet && !live && !chat.children.length) fleet.leave();
   }
 
-  function show() {
-    if (!harbor.hidden) return;
+  const outfit = $("#outfit");
+  function nameOutfit() {
+    $("#outfitName").textContent = outfit.selectedOptions[0].text;
+  }
+  function changeOutfit(step) {
+    outfit.selectedIndex = (outfit.selectedIndex + step + outfit.length) % outfit.length;
+    outfit.dispatchEvent(new Event("change"));
+    nameOutfit();
+    game.wave(me);
+  }
+  $("#previousOutfit").onclick = () => changeOutfit(-1);
+  $("#nextOutfit").onclick = () => changeOutfit(1);
+  $("#enterCampus").onclick = enterCampus;
+  $("#focusOnly").onclick = timer;
+
+  const title = $("#title");
+  function setTitle(open) {
+    harbor.classList.toggle("titled", open);
+    title.classList.remove("leaving");
+    title.hidden = !open;
+    game.setTitle(open);
+    if (open) nameOutfit();
+  }
+  // The lobby connection starts here so that visitors on the title screen stay private.
+  function enterCampus() {
+    if (title.hidden || title.matches(".leaving")) return;
+    title.classList.add("leaving");
+    game.leaveTitle(() => {
+      setTitle(false);
+      harbor.classList.add("arriving");
+      water.focus({preventScroll:true});
+      join();
+    });
+  }
+
+  function show(withTitle = false) {
+    if (!harbor.hidden) return enterCampus();
     history.replaceState(null, "", location.pathname + location.search);
     $(".scene").hidden = true;
     app.updateTitle();
     harbor.hidden = false;
     if (!fleet) preview();
+    setTitle(withTitle);
     if (!game.start()) {
       timer();
       app.notice("Kampüs için WebGL 2 gerekiyor. Sayacı kullanabilirsin.");
       return;
     }
-    water.focus({preventScroll:true});
-    if (!fleet) join();
+    if (!withTitle) {
+      water.focus({preventScroll:true});
+      if (!fleet) join();
+    }
     updateTime();
     $("#crew").scrollTop = 0;
     chat.scrollTop = chat.scrollHeight;
   }
   $("#returnTimer").onclick = timer;
-  $("#coveOpen").onclick = $("#visitBay").onclick = show;
+  $("#coveOpen").onclick = $("#visitBay").onclick = () => show();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && (boarding || !harbor.hidden)) updateTime();
   });

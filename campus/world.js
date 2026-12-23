@@ -382,10 +382,13 @@ export function renderer(canvas) {
   gl.useProgram(programs[2].pr);
   gl.uniform1i(gl.getUniformLocation(programs[2].pr, "clouds"), 1);
   gl.activeTexture(gl.TEXTURE0);
-  const sunlight = multiply(
-    [1 / 46, 0, 0, 0, 0, 1 / 46, 0, 0, 0, 0, -1 / 100, 0, 0, 0, 0, 1],
+  const shadowVolume = (span, depth) => multiply(
+    [1 / span, 0, 0, 0, 0, 1 / span, 0, 0, 0, 0, -1 / depth, 0, 0, 0, 0, 1],
     view([0, 0, 0], unit([-0.55, 1, 0.46]))
   );
+  const sunlight = shadowVolume(46, 100);
+  // From the air the shadows must reach the buildings on every side.
+  const aerialSunlight = shadowVolume(150, 210);
   const buffer = gl.createFramebuffer(),
     texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -468,8 +471,10 @@ export function renderer(canvas) {
     fadeRight = Math.max(hero[0], eye[0]) + fadeRadius;
     fadeBack = Math.min(hero[2], eye[2]) - fadeRadius;
     fadeFront = Math.max(hero[2], eye[2]) + fadeRadius;
+    // From the air a farther near plane keeps the thin layers of paths and lawns apart.
+    const near = hero[1] > 14 ? 1 : 0.1;
     vp = multiply(
-      [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, -1.0005, -1, 0, 0, -0.2, 0],
+      [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, -1 - near * 0.005, -1, 0, 0, -2 * near, 0],
       view(eye, unit(sub(eye, aim)))
     );
   }
@@ -514,7 +519,7 @@ export function renderer(canvas) {
   function paint(time, skyLight = 0) {
     if (!light) {
       // Snap the shadow volume to a grid to keep nearby shadows steady while walking.
-      lightVP = multiply(sunlight, pose(-Math.round(hero[0]/12)*12, 0, -Math.round(hero[2]/12)*12));
+      lightVP = multiply(hero[1] > 14 ? aerialSunlight : sunlight, pose(-Math.round(hero[0]/12)*12, 0, -Math.round(hero[2]/12)*12));
       gl.useProgram(depth);
       gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
       gl.viewport(0, 0, 2048, 2048);

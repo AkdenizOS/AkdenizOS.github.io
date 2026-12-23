@@ -25,7 +25,7 @@ function position({ x, z, yaw, jump, rod, room=0, vehicle=0, braking=false }) {
       ![0,1,2,3].includes(vehicle) || (vehicle && (room || jump || rod)) ||
       typeof braking !== "boolean" || (braking && !vehicle) ||
       (room ? rod!==0 || Math.abs(x)>8 || z < (room===1?-29:-8) || z>8 : Math.abs(x)>1500 || Math.abs(z)>1600) ||
-      Math.abs(yaw)>6.29 || jump<0 || jump>2 || ![0,1,2,3].includes(rod)) return;
+      Math.abs(yaw)>6.29 || jump<0 || jump>140 || ![0,1,2,3].includes(rod)) return;
   return { x, z, yaw, jump, rod, room, vehicle, braking };
 }
 

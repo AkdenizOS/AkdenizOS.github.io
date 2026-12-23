@@ -73,7 +73,7 @@ export function toggleWaves(level) {
 
 // Game sounds share the context but keep their own level and lifetime.
 let gameLevel = .35;
-let bus, engine, previousVehicle = 0, previousFoot, previousLanding, braking;
+let bus, engine, air, previousVehicle = 0, previousFoot, previousLanding, braking;
 const sounds = new Map();
 const mutedEffects = new Set();
 
@@ -82,6 +82,7 @@ export function setEffectEnabled(effect, enabled) {
   else {
     mutedEffects.add(effect);
     if (effect === "engine") quietEngine();
+    if (effect === "wind") quietWind();
   }
 }
 
@@ -174,8 +175,39 @@ function quietEngine() {
   engine = null;
 }
 
+function quietWind() {
+  if (!air) return;
+  air.gain.gain.setTargetAtTime(0, context.currentTime, .12);
+  air.source.stop(context.currentTime + .7);
+  air = null;
+}
+
+function wind(speed) {
+  if (!air) {
+    const size = context.sampleRate * 3;
+    const buffer = context.createBuffer(1, size, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    filter.type = "bandpass";
+    filter.Q.value = .6;
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(output());
+    source.start();
+    air = { source, filter, gain };
+  }
+  const t = context.currentTime;
+  air.filter.frequency.setTargetAtTime(220 + speed * 9, t, .15);
+  air.gain.gain.setTargetAtTime(Math.min(.42, .03 + speed * .0045), t, .15);
+}
+
 export function stopGameAudio() {
   quietEngine();
+  quietWind();
   if (bus) bus.gain.setTargetAtTime(0, context.currentTime, .008);
   bus = previousVehicle = previousFoot = previousLanding = braking = undefined;
 }
@@ -221,6 +253,8 @@ export function gameAudio(player, dt) {
   }
   // Foot contact in students.js happens at quarter and three-quarter stride.
   const foot = Math.cos(step) < 0;
+  if (player.flying && !mutedEffects.has("wind")) wind(Math.hypot(player.vx, player.vz));
+  else quietWind();
   if (vehicle) {
     const pace = Math.abs(speed);
     if (!mutedEffects.has("engine")) motor(vehicle, pace, dt, starting);

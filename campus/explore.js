@@ -46,8 +46,10 @@ export function setupExploration(events, resetInput, canvas) {
       item.append(score);
       return item;
     }));
+    const level = "Seviye " + (1 + Math.floor(xp / 100)) + " · " + xp + " XP";
     $("#journey strong").textContent = xp + " XP";
-    $("#progress").textContent = "Seviye " + (1 + Math.floor(xp / 100)) + " · " + xp + " XP · Diğer duraklar +10";
+    $("#titleProgress").textContent = level;
+    $("#progress").textContent = level + " · Diğer duraklar +10";
   }
   let rewardTimer;
   function discover(id) {

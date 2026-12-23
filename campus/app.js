@@ -491,7 +491,8 @@ window.addEventListener("pageshow", tick);
 $(".scene").hidden = location.hash !== "#sayac" && !inviteCode(location.hash);
 render();
 readInvite();
-if ($(".scene").hidden) cove.show();
+// An invitation link goes straight to the friends waiting in the lobby.
+if ($(".scene").hidden) cove.show(location.hash !== "#lobi");
 $("#launch").hidden = true;
 if (!persistent) toast("Tarayıcı kaydı kapalı. Sekmeyi açık tut.");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {

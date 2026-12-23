@@ -4,7 +4,7 @@ import { gates } from "./gates.js";
 import { teknokent } from "./teknokent.js";
 import { olbia, channel, olbiaModel, storefronts, marketHeight, marketEntry, inMarket, cafeBlocked } from "./olbia.js";
 import { buildingModel, plazaProps, plazaDetails, palm, lamps } from "./campus-models.js";
-import { TAU, pose, luminous } from "./world.js";
+import { Mesh, TAU, pose, luminous } from "./world.js";
 import { faculty, constrainCourt, courtHeight, facadeDistance, courtyardProps } from "./faculty.js";
 const { abs, hypot, cos, sin, atan2, PI } = Math;
 
@@ -128,6 +128,31 @@ export function canDrive(x, z, yaw, vehicle) {
   }
   return true;
 }
+// Measure rooftops from the drawn models. Most footprints carry no surveyed height.
+const rooftops = new Map();
+function rooftop(b) {
+  if (b.type === "water") return 0;
+  if (!blocks.includes(b)) return 15;
+  if (!rooftops.has(b)) {
+    const m = new Mesh();
+    if (!teknokent(m, b, false)) buildingModel(m, b, false);
+    let top = 0;
+    for (let i = 0; i < m.count; i++) top = Math.max(top, m.vertices[7 * i + 1]);
+    rooftops.set(b, top);
+  }
+  return rooftops.get(b);
+}
+export function skyline(x, z, r) {
+  // The hand-modelled entrance block has no footprint of its own.
+  let top = abs(x) < 25 + r && z < -4 + r && z > -33 - r ? 20 : 0;
+  if (gates.some((g) => hypot(g.x - x, g.z - z) < 16 + r)) top = Math.max(top, 14);
+  for (const b of nearby(x, z)) {
+    if (x < b.left - r || x > b.right + r || z < b.back - r || z > b.front + r) continue;
+    if (inside(b.p, x, z) || edge(b.p, x, z).d < r) top = Math.max(top, rooftop(b));
+  }
+  return top;
+}
+export const offCampus = (x, z) => !inside(boundary, x, z);
 export function byPond(x, z) {
   return hypot(x + 537, z - 963) < 65 && edge(lake.p, x, z).d < 4;
 }
@@ -698,7 +723,7 @@ export function campus(r) {
     item.mesh(undefined, kind, kind === 4);
     return true;
   }
-  function outdoor({ x, z }, lighting) {
+  function outdoor({ x, z, jump = 0 }, lighting) {
     if (lighting && !r.lightweight()) nearbyLights(x, z);
     frame++;
     budget = performance.now() + 3;
@@ -717,7 +742,7 @@ export function campus(r) {
     if (r.visible(0, 4, 10, 27)) plaza(undefined, 4);
     for (const b of blocks) {
       if (!r.visible(b.x, 9, b.z, b.r + 12)) continue;
-      const close = hypot(Math.max(0, b.left - x, x - b.right), Math.max(0, b.back - z, z - b.front)) < (light ? 44 : 67);
+      const close = hypot(Math.max(0, b.left - x, x - b.right), Math.max(0, b.back - z, z - b.front), jump) < (light ? 44 : 67);
       if (!close || !draw(b, (m) => teknokent(m, b, true) || buildingModel(m, b, true), 4, true))
         draw(b.p, (m) => teknokent(m, b, false) || buildingModel(m, b, false), 0);
     }
@@ -728,7 +753,7 @@ export function campus(r) {
         const a = (i + 0.5) * cell,
           b = (j + 0.5) * cell;
         if (!r.visible(a, 5, b, 46)) continue;
-        const close = hypot(a - x, b - z) < (light ? 48 : 101);
+        const close = hypot(a - x, b - z, jump) < (light ? 48 : 101);
         const id = key(i, j);
         draw(2 * id + Number(close), (m) => vegetation(m, i, j, close, street.get(id)), close ? 4 : 0, true);
       }
