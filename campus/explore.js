@@ -1,3 +1,5 @@
+import { looks, readLook } from "./appearance.js";
+
 const missions = [
   ["Olbia Çarşısı", "Olbia Çarşısı’nı bul", 30],
   ["Yakut Çarşısı", "Yakut Çarşısı’na uğra", 30],
@@ -19,6 +21,7 @@ export function setupExploration(events, resetInput, canvas) {
   const key = "akdenizos-campus-explore";
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Session only. */ }
+  const look = readLook(saved?.look);
   const found = new Set(Array.isArray(saved?.found) ? saved.found : []);
   for (const select of [outfit, sky]) {
     const value = saved?.[select.id];
@@ -28,9 +31,37 @@ export function setupExploration(events, resetInput, canvas) {
       if (select === outfit) events.sync();
     };
   }
+  const appearance = $("#appearance");
+  let turn = 0, gown = false;
+  for (const [i, [name, options]] of Object.entries(looks).entries()) {
+    const select = $("#" + name);
+    select.append(...options.map((option, value) => new Option(option.label, value)));
+    select.value = look[i];
+    select.onchange = () => {
+      look[i] = Number(select.value);
+      save();
+      events.sync();
+    };
+  }
+  // Show the side and the clothes that the focused choice changes.
+  appearance.addEventListener("focusin", ({ target }) => {
+    if (!target.matches("select")) return;
+    turn = target.id === "bag" ? Math.PI : 0;
+    gown = target.id === "gown" || target.id === "cap";
+  });
+  $("#turnLook").onclick = () => { turn += Math.PI / 2; };
+  function openAppearance(closed) {
+    resetInput();
+    appearance.showModal();
+    appearance.onclose = closed;
+  }
+  $("#openAppearance").onclick = () => {
+    journal.close();
+    openAppearance(() => canvas.focus());
+  };
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify({ found: [...found], outfit: outfit.value, skyMode: sky.value }));
+      localStorage.setItem(key, JSON.stringify({ found: [...found], outfit: outfit.value, look, skyMode: sky.value }));
     } catch { /* Session only. */ }
   }
   function render() {
@@ -87,5 +118,5 @@ export function setupExploration(events, resetInput, canvas) {
   }
   $("#freeLook").onclick = freeLook;
   render();
-  return { freeLook, discover, outfit: () => outfit.value === "" ? null : Number(outfit.value), sky };
+  return { freeLook, discover, openAppearance, look: () => look, fitting: () => appearance.open ? { turn, gown } : null, outfit: () => outfit.value === "" ? null : Number(outfit.value), sky };
 }

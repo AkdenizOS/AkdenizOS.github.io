@@ -1015,7 +1015,12 @@ test("exploration rewards each stop once, restores preferences and keeps the mob
   await page.goto(url);
   await page.click("#playOffline");
   await page.keyboard.press("b");
+  await page.click("#openAppearance");
   await page.selectOption("#outfit", "6");
+  await page.selectOption("#gown", { label: "Bordo" });
+  await page.selectOption("#cap", { label: "Kep yok" });
+  await page.click("#appearance [data-close]");
+  await page.keyboard.press("b");
   await page.selectOption("#skyMode", "night");
   await page.waitForSelector("#miniMap.night");
   await page.click("#exploreMap");
@@ -1032,6 +1037,8 @@ test("exploration rewards each stop once, restores preferences and keeps the mob
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click("#journey");
   assert.equal(await page.inputValue("#outfit"), "6");
+  assert.equal(await page.inputValue("#gown"), "1");
+  assert.equal(await page.inputValue("#cap"), "1");
   assert.equal(await page.inputValue("#skyMode"), "night");
   assert.equal(await page.locator("#missions .done").count(), 2);
   await page.click("#exploration .close");

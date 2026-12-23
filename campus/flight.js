@@ -76,12 +76,12 @@ export function flightStep(p, dt, dx, dz, angle, rise, fast) {
   Object.assign(p, { flying: false, jump: 0, vy: 0, landing: 1, vx: p.vx * run, vz: p.vz * run });
 }
 
-// The engineering graduates wear black with wide gold satin bands along the open front.
-const cloth = 0x1b1b21, fold = 0x2a2a32, satin = 0xd0a548;
+// Every gown has wide gold satin bands along the open front.
+const satin = 0xd0a548;
 const pieces = 5, length = 0.33;
 
 // The gown only exists while someone is flying, so walking around costs nothing.
-export function flightGear(r) {
+export function flightGear(r, { cloth, fold }) {
   const robe = r.mesh((m) => {
     m.lathe(cloth, 0, 0, 0, [[0.29, -0.6], [0.25, -0.2], [0.215, 0.12], [0.245, 0.4], [0.17, 0.52], [0.08, 0.56]], 12, 1, 0.8);
     for (const d of [-1, 1]) m.beam(satin, [d * 0.085, 0.53, 0.09], [d * 0.07, -0.58, 0.215], 0.036, 0.042, 5);
@@ -114,13 +114,15 @@ export function flightGear(r) {
     }
   });
   return {
-    gown(p, head, t) {
+    cap,
+    // A null hat leaves the head bare.
+    gown(p, head, t, hat = cap) {
       const f = p.flyBlend;
       if (!f) return;
       const size = 0.35 + 0.65 * f;
       const hip = pose(p.x, p.y + p.jump + 0.934, p.z, p.yaw, p.lean, -(p.bank || 0) * 0.7 * f);
       robe(multiply(hip, pose(0, 0, 0, 0, 0, 0, size)));
-      cap(multiply(head, pose(0, 0, 0, 0, 0, 0, Math.min(1, f * 3))));
+      hat?.(multiply(head, pose(0, 0, 0, 0, 0, 0, Math.min(1, f * 3))));
       let joint = multiply(hip, pose(0, 0.5, -0.19, 0, 0.2, 0, size));
       for (let i = 0; i < pieces; i++) {
         cape[i](joint);
