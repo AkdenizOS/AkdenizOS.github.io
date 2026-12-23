@@ -141,4 +141,14 @@ Oyunun bina izleri bu planın üstüne bindirildiğinde:
 
 - İİBF B Blok (planda 32) OSM'de yoktur. İzi plandan alınıp komşu bloklara göre hizalanır. Uydu ağaç verisinde izin içi boş, çevresi ağaçlıdır. Kat sayısı tahmindir.
 - Diş Hekimliği (14), hastane otoparkı (88), Teknik Merkez (72), olimpik havuz (91), Çok Amaçlı (13) ve Kapalı Spor Salonu (37) ile Akdeniz Restaurant (3) adlarını bu plandan alır.
-- Planda olup oyunda izi bulunmayanlar: Merkezi Laboratuvar (48), Kök Hücre (39), yeni hastane inşaatı (54), Sağlık Hizmetleri MYO (63) ve antrenman salonlarının tamamı (5).
+- Antrenman salonları (5) planda uydudaki binadan büyük çizilidir. Oyundaki iz uyduyla örtüşür.
+
+## 2026 planı ve uydu görüntüsü
+
+[Yapı İşleri sayfasındaki](https://yapi.akdeniz.edu.tr/tr/kampus_vaziyet_plani-2270) 27 Temmuz 2026 tarihli plan hangi binanın var olduğunu, [Esri World Imagery Wayback](https://livingatlas.arcgis.com/wayback/) 17 Aralık 2026 sürümü ise yerini ve dış hattını verir. Sürüm tarihi yayın günüdür, çekim daha eski olabilir. Plan yer yer şematiktir, batıda 20–40 m kayar. Kat sayıları tahmindir.
+
+- Merkezi Laboratuvar (48), Kök Hücre (39), Sağlık Hizmetleri MYO (63), Plastik Cerrahi (90), Nöroloji (92), Ziraat Kantin (86), Öğrenci Çadırı (55) ve Spor Tesisleri İşletme (67) `tools/campus.py` içindeki `TRACED` listesindedir.
+- Olimpik havuzun kuzeyindeki üç yurt bloğu, AMATEM yanındaki depo, konser alanının güneyindeki yapı ve konservatuvar işaretindeki (38) bina uyduda görünür. Adları doğrulanmadığı için etiketsizdir.
+- Konser alanı uyduda açık sahadır, OSM’deki bina kaydı zemine çevrilir.
+- Organ Nakli (54) ve ÖSYM (58) eklenmez. Uyduda planın gösterdiği yerin çevresi hastane şantiyesidir, bina izi seçilemez.
+- Mimarlık planda 49, inşaatı 87 numaradır. Oyun, fakültenin [adres değişikliği duyurusuna](https://mimarlik.akdeniz.edu.tr/tr/duyuru/adres_degisikligi-5050) göre 87’yi Mimarlık, 49’u konservatuvar sayar.
