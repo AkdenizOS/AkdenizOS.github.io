@@ -34,6 +34,11 @@ async function launch(t, localSignalling = process.env.TEST_ROOM === "local") {
   return { newPage };
 }
 
+async function enterCampus(page) {
+  await page.click("#enterCampus");
+  await page.waitForSelector("#title", {state:"hidden"});
+}
+
 async function enterFaculty(page) {
   await page.focus("#water");
   await page.keyboard.down("Shift");
@@ -59,12 +64,14 @@ test("a slow campus launch hides the timer and reload keeps an active round in t
   assert.equal(await page.isVisible("#timer"), false);
   gate.resolve();
   await ready;
+  await enterCampus(page);
   await page.click("#playOffline");
   assert.equal(await page.isVisible("#launch"), false);
   await page.goto(url + "#sayac");
   await page.click("#start");
   await page.click("#coveOpen");
   await page.reload();
+  await enterCampus(page);
   await page.click("#playOffline");
   assert.equal(await page.isVisible(".scene"), false);
   assert.match(await page.innerText("#returnTimer"), /^\d+:\d{2}$/);
@@ -193,6 +200,7 @@ test("corridor NPCs answer Q and the wave button without posting to the lobby", 
   const browser = await launch(t, true);
   const page = await isolatedLobby(browser)();
   await page.goto(url);
+  await enterCampus(page);
   await page.waitForSelector("#cove.connected");
   await page.click("#crewToggle");
   assert.equal(await page.locator("#privacy").count(), 0);
@@ -224,6 +232,7 @@ test("three students share one lobby, start a focus session and recover after th
     page.on("pageerror", e => errors.push(e.message));
     pages.push(page);
     await page.goto(invite);
+    await enterCampus(page);
     await page.waitForSelector("#cove.connected");
     assert.match(await page.innerText("#headcount"), new RegExp("^" + (index + 1) + " kişi"));
   }
@@ -314,6 +323,7 @@ test("a student can cast, react to a bite and stay by the lake", {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(url);
+  await enterCampus(page);
   await page.waitForSelector("#cove.connected");
   await page.keyboard.press("m");
   await page.fill("#placeSearch","Göleti");
@@ -371,6 +381,7 @@ test("an offline focus upgrades a classroom and preserves progress on reload", a
   await page.waitForSelector("#region");
   assert.match(await page.textContent("#region"), /Okuma salonu · 25 dk/);
   await page.reload();
+  await enterCampus(page);
   await page.click("#playOffline");
   await enterFaculty(page);
   await page.click("#atlasOpen");
@@ -385,6 +396,7 @@ test("visiting a ninth classroom cannot redirect a running focus", async t => {
   const page = await browser.newPage();
   await page.route("**/campus-lobi.txt", route => route.fulfill({body:""}));
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   await enterFaculty(page);
   async function travel(name) {
@@ -413,6 +425,7 @@ test("walk from the forecourt through the hall, sit, and return outside", async 
   const page = await browser.newPage();
   await page.route("**/campus-lobi.txt", r => r.fulfill({body:""}));
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   const walk = async (key, label) => {
     await page.keyboard.down(key);
@@ -470,6 +483,7 @@ test("students share a classroom by number without transmitting personal course 
   const host=await next(), guest=await next();
   for(const page of [host,guest]){
     await page.goto(url);
+    await enterCampus(page);
     await page.waitForSelector("#cove.connected");
   }
   await enterFaculty(host);
@@ -503,6 +517,7 @@ test("switch vehicles, accelerate, brake, dismount and visit the markets and tec
   page.on("pageerror",err=>errors.push(err.message));
   await page.route("**/campus-lobi.txt",r=>r.fulfill({body:""}));
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.keyboard.press("v");
   await page.click("[data-ride='1']");
@@ -540,6 +555,7 @@ test("a player can save a name on their card and clear it after reloading", asyn
   const page = await browser.newPage();
   await page.route("**/campus-lobi.txt", r => r.fulfill({ body: "" }));
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   const card = page.locator(".vessel.own");
   for (const value of ["Yağmur", ""]) {
@@ -549,6 +565,7 @@ test("a player can save a name on their card and clear it after reloading", asyn
     await page.keyboard.press("Space");
     assert.equal(await page.isVisible("#profile"), false);
     await page.reload();
+    await enterCampus(page);
     await page.click("#playOffline");
     assert.equal(await card.locator("b").innerText(), value ? value + " · Sen" : "Sen");
   }
@@ -570,6 +587,7 @@ test("graphics choice persists and changes WebGL resolution without rejoining", 
     assert.equal(await page.evaluate(() => document.querySelector("#water").getContext("webgl2").getError()), 0);
   }
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   assert.equal(await page.inputValue("#graphics"), "high");
   await page.click("#campusSettings");
@@ -577,6 +595,7 @@ test("graphics choice persists and changes WebGL resolution without rejoining", 
   await page.selectOption("#graphics", "low");
   await check("low");
   await page.reload();
+  await enterCampus(page);
   await page.click("#playOffline");
   await check("low");
   await page.click("#campusSettings");
@@ -600,6 +619,7 @@ test("touch brake holds the vehicle still while the joystick stays forward",asyn
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   await page.route("**/campus-lobi.txt",r=>r.fulfill({body:""}));
   await page.goto(url);
+  await enterCampus(page);
   await page.tap("#playOffline");
   await page.tap("#water", { position: { x: 145, y: 225 } });
   assert.ok(await page.evaluate(() => !document.pointerLockElement));
@@ -654,6 +674,7 @@ test("students hear a horn, ride together, leave and recover when the driver dis
   for (const page of [driver, passenger]) {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(url);
+    await enterCampus(page);
     await page.waitForSelector("#cove.connected");
     await page.click("#water", { position: { x: 450, y: 200 } });
   }
@@ -703,6 +724,7 @@ test("keyboard hints expire and walking can be muted independently of running", 
   await page.route("**/campus-lobi.txt", r => r.fulfill({ body: "" }));
   await page.clock.install();
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   assert.ok(await page.isVisible("#controls"));
   await page.clock.fastForward(8100);
@@ -713,6 +735,7 @@ test("keyboard hints expire and walking can be muted independently of running", 
   const walk = page.getByRole("switch", { name: "Yürüyüş" });
   await walk.uncheck();
   await page.reload();
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.click("#campusSettings");
   assert.equal(await walk.isChecked(), false);
@@ -746,6 +769,7 @@ test("players cluster on the map, split while moving and disappear on disconnect
   const host = await next(), first = await next(), second = await next();
   for (const page of [host, first, second]) {
     await page.goto(url);
+    await enterCampus(page);
     await page.waitForSelector("#cove.connected");
   }
   await first.click(".vessel.own");
@@ -781,6 +805,7 @@ test("two guests can board a car and a motorcycle under a separate lobby host", 
   const host = await next(), driver = await next(), passenger = await next();
   for (const page of [host, driver, passenger]) {
     await page.goto(url);
+    await enterCampus(page);
     await page.waitForSelector("#cove.connected");
   }
   for (const [key, label] of [["3", "Arabaya bin"], ["2", "Motora bin"]]) {
@@ -826,6 +851,7 @@ test("twenty WebRTC participants share the map and the last player can ride", {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(url);
+  await enterCampus(page);
   await page.waitForFunction(() => document.querySelector("#headcount").textContent.startsWith("20 kişi"));
   assert.equal(await page.locator(".crewRow").count(), 20);
   await page.waitForSelector(".miniPeers .mapPlayer");
@@ -858,6 +884,7 @@ test("in-game contributions copy prompts and prefill a GitHub draft without publ
     }, configurable:true });
   });
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.click("#contribute");
   await page.click('[data-agent="Codex"]');
@@ -931,6 +958,7 @@ test("a confirmed contribution becomes the agent reference without posting a rea
     Object.defineProperty(navigator,"clipboard",{value:{writeText(text){window.promptText=text;}}});
   });
   await page.goto("https://akdenizos.org/campus/");
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.click("#contribute");
   await page.fill("#ideaTitle","Koltuk");
@@ -976,6 +1004,7 @@ test("chat preserves momentum and ignores game shortcuts while typing", async t 
   const browser = await launch(t, true);
   const page = await isolatedLobby(browser)();
   await page.goto(url);
+  await enterCampus(page);
   await page.waitForSelector("#cove.connected");
   await page.focus("#water");
   const mapPosition = () => page.locator("#miniMap canvas").evaluate(el => el.style.transform);
@@ -1013,6 +1042,7 @@ test("exploration rewards each stop once, restores preferences and keeps the mob
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/campus-lobi.txt", r => r.fulfill({ body: "" }));
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.keyboard.press("b");
   await page.selectOption("#outfit", "6");
@@ -1028,6 +1058,7 @@ test("exploration rewards each stop once, restores preferences and keeps the mob
   await page.keyboard.press("Escape");
   assert.equal(await page.textContent("#journey strong"), "60 XP");
   await page.reload();
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click("#journey");
@@ -1046,6 +1077,7 @@ test("nearby players earn a high five only after both react", async t => {
   const host = await next(), guest = await next();
   for (const p of [host, guest]) {
     await p.goto(url);
+    await enterCampus(p);
     await p.waitForSelector("#cove.connected");
   }
   await host.waitForSelector(".vessel:not(.own)", { state: "attached" });
@@ -1064,6 +1096,7 @@ test("one click enables free look through vehicle changes and the map releases t
   const page = await browser.newPage();
   await page.route("**/campus-lobi.txt", r => r.fulfill({body:""}));
   await page.goto(url);
+  await enterCampus(page);
   await page.click("#playOffline");
   await page.click("#water", { position: { x: 450, y: 200 } });
   await page.waitForFunction(() => document.pointerLockElement?.id === "water", null, {timeout:4000});
@@ -1078,4 +1111,59 @@ test("one click enables free look through vehicle changes and the map releases t
   await page.keyboard.press("m");
   await page.waitForSelector("#atlas");
   await page.waitForFunction(() => !document.pointerLockElement, null, {timeout:3000});
+});
+
+test("the title screen stays outside the lobby until the visitor enters", async t => {
+  const browser = await launch(t, true);
+  const page = await isolatedLobby(browser)();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForSelector("#enterCampus");
+  await page.keyboard.press("m");
+  await page.keyboard.press("3");
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator(".hud:visible,.campusTools:visible,#atlas:visible").count(), 0);
+  assert.equal(await page.locator("#cove.connected,#cove.driving").count(), 0);
+  assert.equal(await page.textContent("#titleProgress"), "Seviye 1 · 0 XP");
+  await enterCampus(page);
+  await page.waitForSelector("#cove.connected");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "water");
+  assert.ok(await page.isVisible("#miniMap"));
+  await enterFaculty(page);
+  assert.deepEqual(errors, []);
+});
+
+test("a tapped jump stays on foot while a held one takes off, flies and lands", async t => {
+  const browser = await launch(t);
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.route("**/campus-lobi.txt", r => r.fulfill({ body: "" }));
+  await page.goto(url);
+  await enterCampus(page);
+  await page.click("#playOffline");
+  await page.focus("#water");
+  const label = page.locator("#ride span");
+  const mapPosition = () => page.locator("#miniMap canvas").evaluate(el => el.style.transform);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(900);
+  assert.equal(await label.textContent(), "Araç");
+  const start = await mapPosition();
+  await page.keyboard.down("Space");
+  // Running tops out at 25 km/h, so this speed is only reachable in the air.
+  await page.waitForFunction(() => parseInt(document.querySelector("#ride span").textContent) > 100, null, {timeout:8000});
+  await page.keyboard.press("3");
+  assert.match(await page.innerText("#bayHint"), /düz ve açık/);
+  assert.equal(await page.locator("#cove.driving").count(), 0);
+  await page.keyboard.up("Space");
+  await page.waitForFunction(() => document.querySelector("#ride span").textContent === "Araç", null, {timeout:20000});
+  const landed = await mapPosition();
+  assert.notEqual(landed, start);
+  await page.keyboard.down("w");
+  await page.waitForFunction(value => document.querySelector("#miniMap canvas").style.transform !== value, landed);
+  await page.keyboard.up("w");
+  assert.equal(await label.textContent(), "Araç");
+  assert.equal(await page.evaluate(() => document.querySelector("#water").getContext("webgl2").getError()), 0);
+  assert.deepEqual(errors, []);
 });
