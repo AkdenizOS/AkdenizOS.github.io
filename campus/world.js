@@ -296,7 +296,8 @@ void main(){
       float gap=length(aim-along*ray);
       // Multisampling turns the partial coverage of this one-pixel rim into a smooth edge.
       float rim=clamp((gap-${fadeRadius})/max(fwidth(gap),1e-4)+1.,0.,1.);
-      if(p.y>max(1.07,hero.y-.72) && dist<along-.27) coverage=rim;
+      // The surface underfoot stays solid, on the ground and on a roof.
+      if(p.y>max(1.07,hero.y-.55) && dist<along-.27) coverage=rim;
       if(coverage<=0.) discard;
     }
     vec3 N=normalize(n);

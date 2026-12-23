@@ -2,7 +2,7 @@ import { renderer, clamp, TAU } from "./world.js";
 import { wearing } from "./appearance.js";
 import { setupExploration, skyLight } from "./explore.js";
 import { titleTour } from "./title.js";
-import { airborne, flightGear, flightPose, flightStep, takeOff } from "./flight.js";
+import { airborne, altitude, flightEffects, flightGear, flightPose, flightStep, takeOff } from "./flight.js";
 import { setupMapOverlay } from "./campus-map.js";
 import { cafeSeats, inMarket } from "./olbia.js";
 import { driveStep, rigs, vehicles } from "./vehicles.js";
@@ -10,6 +10,7 @@ import { busNetwork } from "./bus.js";
 import {
   canDrive,
   campus,
+  footing,
   ground,
   slide,
   cameraGap,
@@ -71,11 +72,11 @@ export function walkStep(p, dt, dx, dz, angle, fast) {
   const mx = p.vx * dt, mz = p.vz * dt;
   let u = p.x, v = p.z;
   if (mx || mz) {
-    [u, v] = p.room ? indoors(p, mx, mz) : slide(p.x, p.z, mx, mz);
+    [u, v] = p.room ? indoors(p, mx, mz) : slide(p.x, p.z, mx, mz, p.y + p.jump);
     // A blocked diagonal can still move along the clear side of a trunk or wall.
     if (!p.room && mx && mz && u === p.x && v === p.z) {
-      [u, v] = slide(p.x, p.z, mx, 0);
-      if (u === p.x && v === p.z) [u, v] = slide(p.x, p.z, 0, mz);
+      [u, v] = slide(p.x, p.z, mx, 0, p.y + p.jump);
+      if (u === p.x && v === p.z) [u, v] = slide(p.x, p.z, 0, mz, p.y + p.jump);
     }
   }
   const distance = hypot(u - p.x, v - p.z);
@@ -86,13 +87,21 @@ export function walkStep(p, dt, dx, dz, angle, fast) {
   gait(p, distance, dt);
   p.x = u;
   p.z = v;
-  const floor = p.room ? 1.02 : ground(u, v);
+  const feet = p.y + p.jump;
+  const floor = p.room ? 1.02 : footing(u, v, feet);
+  // Crossing the edge of a roof changes the surface below, not the height of the body.
+  if (Math.abs(floor - p.y) > 1) {
+    p.y = floor;
+    p.jump = Math.max(0, feet - floor);
+  }
   p.y = toward(p.y, floor, 1 - Math.exp(-(floor > 1.03 ? 32 : 14) * dt));
   p.landing *= Math.exp(-dt * 14);
   if (p.jump || p.vy) {
     p.jump = Math.max(0, p.jump + (p.vy - 8 * dt) * dt);
-    p.vy -= 16 * dt;
+    // The gown slows a long fall.
+    p.vy = Math.max(p.vy - 16 * dt, -8);
     if (!p.jump) {
+      if (p.flyBlend > 0.3) p.impact = hypot(p.vx, p.vz, p.vy);
       p.vy = 0;
       p.landing = 1;
     }
@@ -185,6 +194,7 @@ export function createGame(events) {
       localStorage.setItem(graphicsKey, graphics.value);
     } catch { /* Keep the selected mode in memory. */ }
   };
+  const elevated = (p) => altitude(p) > 1.5;
   const feet = (x, z, room = 0) => (room ? 1.02 : ground(x, z));
   function character(id, coords) {
     return {
@@ -215,6 +225,7 @@ export function createGame(events) {
   let biteAt = 0,
     fishCount = 0;
   let gears,
+    effects,
     flown = 0,
     holdTime = 0;
   let jumpBuffer = 0,
@@ -222,7 +233,9 @@ export function createGame(events) {
     angle = 0,
     pitch = 0.21,
     zoom = 6,
-    camY = player.y;
+    camY = player.y,
+    footY = player.y,
+    loft = 0;
   let tiltNow = 0.21,
     arm = 7;
   let look,
@@ -248,7 +261,7 @@ export function createGame(events) {
   const visibleWalkers = [];
   let localWalks = [], lastX = Infinity, lastZ = Infinity;
   function drawWalkers(dt, distance) {
-    if (player.room > 1 || player.jump > 30) return;
+    if (player.room > 1 || altitude(player) > 30) return;
     if (!player.room && hypot(player.x - lastX, player.z - lastZ) > 10) {
       lastX = player.x;
       lastZ = player.z;
@@ -262,7 +275,7 @@ export function createGame(events) {
     for (const p of player.room ? corridor : localWalks) {
       followRoute(p, dt, player);
       const dx = p.x - player.x, dz = p.z - player.z;
-      const d = hypot(dx, dz, player.jump);
+      const d = hypot(dx, dz, altitude(player));
       if (d >= 42 || !r.visible(p.x, p.y + 1, p.z, 1.2)) continue;
       if (d < distance && (player.room || cameraGap(player.x, player.z, dx, dz) >= 1)) {
         near = p;
@@ -397,6 +410,7 @@ export function createGame(events) {
       rides = vehicles(r);
       transit = busNetwork(r);
       gears = new Map();
+      effects = flightEffects(r);
       interiorDraw = interior(r);
     }
     refresh();
@@ -479,9 +493,10 @@ export function createGame(events) {
           events.hint(b.passenger ? "Yolcusun · İnmek için E" : "Araçtan indin.", 1800);
         } else if (reset || !players.has(me) || player.id !== me) {
           // A connection may finish while the player is already exploring.
-          const { jump, vx, vy, vz, flying, flyBlend, lean } = player;
-          const inAir = flying ? { jump, vx, vy, vz, flying, flyBlend, lean } : {};
-          const exploring = flying || player.room || hypot(player.x - spawn.x, player.z - spawn.z) > 0.4;
+          const { y, jump, vx, vy, vz, flying, flyBlend, lean } = player;
+          const aloft = flying || elevated(player);
+          const inAir = aloft ? { y, jump, vx, vy, vz, flying, flyBlend, lean } : {};
+          const exploring = aloft || player.room || hypot(player.x - spawn.x, player.z - spawn.z) > 0.4;
           player = character(
             me,
             exploring ? { ...b, x: player.x, z: player.z, yaw: player.yaw, room: player.room } : b
@@ -661,6 +676,9 @@ export function createGame(events) {
       }];
     }
     if (player.flying) return ["", () => {}];
+    // Doors, seats, vehicles and stops belong to the ground below a roof.
+    if (elevated(player)) return near && !near.route
+      ? ["Selam ver · " + events.nameOf(near.id), () => events.interact(near.id)] : ["", events.greet];
     if (player.passenger) return ["Araçtan in", events.unboard];
     if (player.vehicle) return ["Araçtan in", () => ride(0)];
     if (player.seat) return ["Ayağa kalk", stand];
@@ -847,7 +865,7 @@ export function createGame(events) {
   chatInput.addEventListener("focus", () => {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     for (const code of Object.keys(mappings)) if (keys.has(mappings[code])) heldAtChat.add(code);
-    if (keys.has("brake")) heldAtChat.add("Space");
+    if (keys.has("brake") || keys.has("fly")) heldAtChat.add("Space");
     releaseControls();
     const speed = hypot(player.vx, player.vz);
     if (!player.vehicle && !player.seat && speed > 0.5) {
@@ -975,7 +993,7 @@ export function createGame(events) {
     if (player.room) return;
     const leaving = vehicle && !player.vehicle && hypot(player.x, player.z - 12) < 3 && cos(angle) > 0.7;
     const yaw = leaving ? 0 : atan2(-sin(angle), -cos(angle));
-    if (vehicle && (player.seat || player.jump || !canDrive(player.x, player.z, yaw, vehicle))) {
+    if (vehicle && (player.seat || player.jump || elevated(player) || !canDrive(player.x, player.z, yaw, vehicle))) {
       return events.hint("Araca binmek için düz ve açık bir alana geç.");
     }
     if (leaving) angle = PI;
@@ -1045,9 +1063,15 @@ export function createGame(events) {
         walkStep(p, step, dx, dz, angle, fast);
       }
     }
-    if (p.flying || p.flyBlend) flightPose(p, p.flying, hypot(p.vx, p.vz), dt);
+    // A long fall opens the gown, which is also how other browsers read the height.
+    const gliding = p.flying || (!p.room && !p.vehicle && airborne(p.jump));
+    if (gliding || p.flyBlend) flightPose(p, gliding, hypot(p.vx, p.vz), dt);
     if (p.flying && !look && document.pointerLockElement !== canvas && dz <= 0.3)
       angle = turn(angle, p.yaw - PI, 1 - Math.exp(-dt * 3));
+    if (p.impact) {
+      if (!reduced.matches) effects.touchdown(p, elapsed);
+      p.impact = 0;
+    }
   }
   function transmit(now) {
     const p = player;
@@ -1055,7 +1079,7 @@ export function createGame(events) {
       x: round(p.x),
       z: round(p.z),
       yaw: round(p.yaw),
-      jump: round(p.jump),
+      jump: round(elevated(p) ? altitude(p) : p.jump),
       rod: p.rod,
       room: p.room,
       vehicle: p.vehicle,
@@ -1070,8 +1094,15 @@ export function createGame(events) {
   function camera(dt) {
     if (player.seat && seatView != null)
       angle = turn(angle, seatView, reduced.matches ? 1 : 1 - Math.exp(-dt * 7));
+    const air = player.flyBlend;
+    // Only the hop of an ordinary jump is damped. Longer climbs and falls carry the camera along.
+    const rise = player.jump - 0.71 * (1 - air) * Math.min(player.jump, 1.3);
+    // Keep the view steady when the surface underneath switches between roof and ground.
+    if (Math.abs(player.y - footY) > 1) camY += loft - rise;
+    footY = player.y;
+    loft = rise;
     camY = toward(camY, player.y, 1 - Math.exp(-dt * 9));
-    const air = player.flyBlend, pace = hypot(player.vx, player.vz);
+    const pace = hypot(player.vx, player.vz);
     const approach = (1 - air) * (
       player.vehicle || player.room || player.seat
         ? 0
@@ -1086,7 +1117,7 @@ export function createGame(events) {
     strideZoom = follow ? toward(strideZoom, player.sprint, blend) : 0;
     driftX = follow ? toward(driftX, player.vx * 0.046, blend) : 0;
     driftZ = follow ? toward(driftZ, player.vz * 0.046, blend) : 0;
-    const target = [player.x, camY + (atTable ? 1.26 : 1.58) + lift + toward(0.29, 1, air) * player.jump - (follow ? 0.06 * player.landing : 0), player.z];
+    const target = [player.x, camY + (atTable ? 1.26 : 1.58) + lift + rise - (follow ? 0.06 * player.landing : 0), player.z];
     const wide = approach * clamp((6 - player.z) / 11, 0, 1);
     let tilt =
       (atTable && seatView != null ? 0.67 : pitch) - approach * (0.38 + clamp((12 - player.z) * 0.013, 0, 0.23)) + 0.1 * air;
@@ -1098,7 +1129,7 @@ export function createGame(events) {
     let obstruction = -PI / 2,
       reach = arm;
     if (!player.room) {
-      const gap = cameraGap(player.x, player.z, sin(angle), cos(angle));
+      const gap = cameraGap(player.x, player.z, sin(angle), cos(angle), player.y + player.jump);
       if (gap < arm + 0.24) {
         // Shorten the boom in the canteen aisle before pitching the camera overhead.
         reach = Math.min(arm, Math.max(4.2, (gap - 0.21) * 1.15));
@@ -1164,7 +1195,7 @@ export function createGame(events) {
   function pin(p, el, face) {
     if (!el) return;
     const [cx, , cz] = r.eye();
-    const flying = airborne(p.jump) || player.flying;
+    const flying = elevated(p) || elevated(player);
     const behindWall = !p.room && !flying && p !== player && cameraGap(cx, cz, p.x - cx, p.z - cz) < 1;
     if (behindWall) {
       setHidden(el, true);
@@ -1204,10 +1235,13 @@ export function createGame(events) {
       }
       p.x = x;
       p.z = z;
-      p.y = toward(p.y, feet(x, z, p.room), f);
+      // The packet carries the height above the ground. Someone standing on a roof is not flying.
+      const land = feet(b.x, b.z, b.room), top = airborne(b.jump) ? footing(b.x, b.z, land + b.jump) : land;
+      const jump = Math.max(0, land + b.jump - top);
+      p.y = toward(p.y, top === land ? feet(x, z, p.room) : top, f);
       p.yaw = turn(p.yaw, b.yaw, f);
-      p.jump = toward(p.jump, b.jump, f);
-      const flying = airborne(b.jump);
+      p.jump = toward(p.jump, jump, f);
+      const flying = airborne(jump);
       if (flying || p.flyBlend) {
         p.pace = toward(p.pace, delta / dt, 1 - Math.exp(-dt * 6));
         p.bank = toward(p.bank || 0, clamp(sin(b.yaw - p.yaw) * 4, -1, 1), 1 - Math.exp(-dt * 5));
@@ -1268,12 +1302,12 @@ export function createGame(events) {
           if (tag) setHidden(tag, true);
           continue;
         }
-        const d = hypot(player.x - p.x, player.z - p.z, player.jump - p.jump);
+        const d = hypot(player.x - p.x, player.z - p.z, player.y + player.jump - p.y - p.jump);
         if (d < distance) {
           near = p;
           distance = d;
         }
-        if (d > (airborne(p.jump) ? 150 : 42) || !r.visible(p.x, p.y + p.jump + 1, p.z, 3)) {
+        if (d > (elevated(p) ? 150 : 42) || !r.visible(p.x, p.y + p.jump + 1, p.z, 3)) {
           const tag = events.tag(p.id);
           if (tag) setHidden(tag, true);
           continue;
@@ -1290,14 +1324,14 @@ export function createGame(events) {
       const fitting = p === player && explore.fitting()?.gown;
       if (!p.vehicle && (p.flyBlend || fitting)) {
         const { gown, cap } = wearing(p.look);
-        const gear = gearFor(gown);
-        gear.gown(fitting ? { ...p, flyBlend: 1 } : p, face, elapsed, cap.cloth ? gearFor(cap).cap : null);
-        if (p === player && !reduced.matches) gear.wind(p, flown);
+        gearFor(gown).gown(fitting ? { ...p, flyBlend: 1 } : p, face, elapsed, cap.cloth ? gearFor(cap).cap : null);
+        if (p === player && !reduced.matches) effects.wind(p, flown);
       }
       const tag = events.tag(p.id);
       if (tag && p !== player && (p.passenger || player.driver === p.id)) setHidden(tag, true);
       else pin(p, tag, face);
     }
+    effects.dust(elapsed);
     drawWalkers(dt, distance);
     const prompt = $("#prompt");
     const [label] = action();
@@ -1345,7 +1379,7 @@ export function createGame(events) {
     }
     let title = "",
       info = "";
-    const stand = !room && !player.flying && !aboard && transit.board(player);
+    const stand = !room && !elevated(player) && !aboard && transit.board(player);
     if (aboard) {
       title = aboard.code;
       info = (aboard.wait ? "Durak: " : "Sonraki durak: ") + aboard.stop;
@@ -1373,8 +1407,8 @@ export function createGame(events) {
       if (elapsed >= nextStopCheck) {
         const [stop, d] = nearestStop(x, z);
         currentStop = d < 72 ? stop : null;
-        // Flying past is not a visit.
-        if (d < 22 && !player.flying) explore.discover(stop.name);
+        // Flying past or standing on a roof is not a visit.
+        if (d < 22 && !player.flying && !elevated(player)) explore.discover(stop.name);
         nextStopCheck = elapsed + 0.5;
       }
       title = currentStop?.name || "";

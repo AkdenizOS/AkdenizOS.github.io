@@ -45,6 +45,7 @@ Bilgisayarda tuş şeridi kampüse girişte 8 saniye görünür. Listeye **Ayarl
 | Araçtan in | E veya 0 | **Araçtan in** |
 | Kamerayı hizala | F veya sahneye çift tıkla | Sahneye iki kez dokun |
 | Zıpla | Boşluk | Sağdaki ok |
+| Mezuniyet cübbesiyle uç | Boşluk’u basılı tut. Shift hızlandırır, A/D veya fare döndürür, S alçaltır, tuşu bırakınca süzülürsün | Sağdaki oku basılı tut, sol kumandayla yönlen |
 | Masaya veya banka otur, kalk | E ile otur, E ile veya yürüyerek kalk | **Masaya otur**, **Banka otur** veya **Ayağa kalk** |
 | Yakınındaki kişiyle etkileşim | E | Ekrandaki eylem düğmesi |
 | Sohbet, el salla | Enter ile yaz ve gönder, Q ile selam ver | Mesaj alanı ve tepkiler düğmesi |
@@ -52,6 +53,8 @@ Bilgisayarda tuş şeridi kampüse girişte 8 saniye görünür. Listeye **Ayarl
 | Fakültede sayaca geç | Escape veya **Sayaç** | **Sayaç** |
 
 Yürürken yön değiştirdiğinde karakter hızını ve adımlarını dönüşe göre ayarlar. Yere inmeden hemen önce zıplamaya basarsan karakter iner inmez tekrar zıplar.
+
+Uçarken Boşluk’u bir binanın üstünde bırakırsan düz çatısına inersin. Çatıda yürüyebilir, zıplayabilir ve yeniden havalanabilirsin. Kenardan adım atınca cübbe açılır ve seni yavaşça yere indirir. Çatıdayken araç çağıramazsın. Aşağıdaki kapılar, masalar ve duraklar da çalışmaz. Stadyum, cami, sera, Uluğbey ve Olbia çatılarına inilmez. Sert inişte daha çok toz kalkar. Hareketi azalt ayarı açıksa toz çıkmaz.
 
 **Birlikte sürüş** için aynı lobide buluşun. Otomobile sürücüyle birlikte dört, motosiklete iki kişi binebilir. Scooter tek kişiliktir. Sürücü aracı durdursun. Yaya olarak yaklaşık üç metre yaklaştığında boş koltuk varsa binme düğmesi çıkar. Yolcu kamerayı çevirebilir ve istediğinde inebilir. Sürücü araçtan iner, araç değiştirir veya bağlantısı koparsa yolcular da iner.
 

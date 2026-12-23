@@ -727,6 +727,8 @@ export function students(r) {
         cast ??= fishingGear(r);
         cast(p, t, multiply(elbow, pose(0, -0.301, 0.007)), rise);
       }
+      // The gown's sleeves follow the same joints, also in the wardrobe preview.
+      (p.arms ??= [])[(d + 1) / 2] = [shoulder, elbow];
       forearm(turned(elbow, d, turn));
       upperArm(shoulder);
 
