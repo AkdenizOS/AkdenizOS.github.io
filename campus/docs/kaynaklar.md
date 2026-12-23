@@ -1,11 +1,21 @@
 # Kampüs verisi ve model
 
-Kampüs sınırı, bina izleri, yollar ve açık alanlar [© OpenStreetMap katkıda bulunanlar](https://www.openstreetmap.org/copyright) verisinden türetilmiştir. [Kampüs sınırı](https://www.openstreetmap.org/way/228253048) ile kırpılan veri kümesi ODbL 1.0 kapsamındadır. `tools/campus.py` dosyasının başında yeniden üretim komutları bulunur. `web/campus-data.js` koordinatları Mühendislik avlusu yakınındaki 36.896638, 30.6500618 noktasına göre metre cinsindendir. Bu referans `project()` içinde (9,5 m, 24 m) noktasına taşınır. X kuzeye, Z doğuya artar. Oyun çalışırken harita servisine istek gitmez.
+Kampüs sınırı, bina izleri, yollar ve açık alanlar [© OpenStreetMap katkıda bulunanlar](https://www.openstreetmap.org/copyright) verisinden türetilmiştir. [Kampüs sınırı](https://www.openstreetmap.org/way/228253048) ile kırpılan veri kümesi ODbL 1.0 kapsamındadır. `tools/campus.py` dosyasının başında yeniden üretim komutları bulunur. `campus-data.js` koordinatları Mühendislik avlusu yakınındaki 36.896638, 30.6500618 noktasına göre metre cinsindendir. Bu referans `project()` içinde (9,5 m, 24 m) noktasına taşınır. X kuzeye, Z doğuya artar. Oyun çalışırken harita servisine istek gitmez.
 
 - [Üniversitenin yerleşim planı](https://yapi.akdeniz.edu.tr/tr/kampus_vaziyet_plani-2270) ve [adres rehberi](https://oidb.akdeniz.edu.tr/tr/birim_yerleske_adresleri-3067) yapı adları için referanstır. 211 yapı poligonunun 18'inde kat veya yükseklik bilgisi var. Diğer yükseklikler, bitkiler, bazı avlular, yol genişlikleri ve dış cephe ayrıntıları yaklaşık modellenir. Arazi düzdür. Sınıflar ve koridor oyun için tasarlanmıştır.
 - Olbia'da [Archnet yerleşim planı ve arşiv fotoğrafları](https://www.archnet.org/sites/4644), [AKDN](https://the.akdn/en/how-we-work/our-agencies/aga-khan-trust-culture/akaa/olbia-social-centre) ve [çarşı fotoğrafları](https://x.com/odokaancorbaci/status/1746989914925732149) kullanıldı. Dükkân isimleri dekoratiftir. Yakut'un [giriş](https://onedio.com/haber/fotograflarla-akdeniz-universitesi-556586) ve [avlu](https://antalyacityzone.com/sehrini-tani/akdeniz-universitesinin-mutlaka-bilinmesi-gereken-7-ozelligi/79) görselleri çift kemer, tabela ve su kanallarına referans oldu.
 - [Üniversitenin oryantasyon planı](https://webis.akdeniz.edu.tr/uploads/1111/content/Oryantasyon/2024/2024%20ORYANTASYON.pdf#page=3) kampüs girişlerinin adlarına, yol verisi konumlarına referanstır. [Meltem’in dalgalı saçağı](https://www.buyukantalya.com/haber/Yeni-Rektor-Ozkan-in-Talimatiyla-AU-Meltem-Kapisi-Aciliyor/98635) ile [Uncalı’nın taş kapısı](https://www.akdenizmanset.com.tr/au-de-bati-kapisi-kapandi) ve [cephe süslemeleri](https://www.antalyagundem.com.tr/antalya-akdeniz-universitesinden-israrla-transit-gecisi-kullanmak-isteyenler-trafigi-kilitliyor) için fotoğraflardan yararlanıldı. Kuzey 2'nin yeri ve görünümü, Toros ve Teknokent kapılarının cepheleri yaklaşık tasarlandı.
 - Teknokent cepheleri için [Ar-Ge 1](https://www.antalyateknokent.com.tr/Upload/File/2019/8/26/arge13.jpg), [Ar-Ge 2](https://www.antalyateknokent.com.tr/Upload/File/2020/2/4/arge24.jpg) ve [Ar-Ge 4](https://www.antalyateknokent.com.tr/Upload/File/2024/12/18/arge44.jpg) fotoğraflarına bakıldı. Ar-Ge 4'ün konumu tahminidir. [Hastane galerisi](https://hastane.akdeniz.edu.tr/en/photo_gallery-12351) ile [kütüphane](https://kutuphane.akdeniz.edu.tr/) de cephe çalışmalarına referans oldu.
+
+## Ağaçlar
+
+Ağaçların yeri, boyu ve taç genişliği Meta ile World Resources Institute'un [ağaç örtüsü yükseklik haritasından](https://registry.opendata.aws/dataforgood-fb-forestsv2/) türetilir. Lisansı CC BY 4.0. `tools/trees.py` bu haritadan `campus-trees.js` dosyasını üretir. Komutlar dosyanın başındadır.
+
+- Kampüsün uydu görüntüleri 5 Mayıs ve 24 Kasım 2018 tarihli. Sonradan dikilen, kesilen veya büyüyen ağaçlar bu veride yoktur.
+- Üç metreden kısa bitkiler alınmaz. Sık koruda bitişik taçlar tek ağaç sayılabilir.
+- Harita OSM izlerine göre yaklaşık 6 metre kaydırılır. Yola veya binaya denk gelen gövde en fazla 4 metre yana alınır, yer yoksa ağaç çıkarılır.
+- Veride tür bilgisi yoktur. Boyuna göre dar taçlı ağaçlar iğne yapraklı, diğerleri geniş yapraklı çizilir. Bu ayrım tahmindir.
+- Ceypark halkası, Olbia ve Mühendislik avlusu kendi modellerindeki bitkileri kullanır.
 
 ## Tasarım kaynakları
 

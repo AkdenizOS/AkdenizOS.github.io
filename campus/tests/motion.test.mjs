@@ -19,13 +19,13 @@ test("five seconds at cruising speed covers the same campus distance at each fra
     const dt = frameTime(1000 / fps);
     for (const vehicle of [0, 1, 2, 3]) {
       const p = vehicle ? driver(vehicle) : walker();
-      Object.assign(p, { x: -500, z: -600, vz: 3.5, speed: rigs[vehicle]?.limit ?? 0 });
+      Object.assign(p, { x: -1080, z: 990, vz: 3.5, speed: rigs[vehicle]?.limit ?? 0 });
       const steps = Math.ceil(dt * (vehicle ? 90 : 60));
       for (let i = 0; i < 5 * fps * steps; i++) {
         if (vehicle) driveStep(p, dt / steps, 1, 0, false, canDrive);
         else walkStep(p, dt / steps, 0, 1, 0, false);
       }
-      const distance = p.z + 600;
+      const distance = p.z - 990;
       assert.ok(Math.abs(distance - metres[vehicle]) < 0.001, `vehicle ${vehicle} at ${fps} fps`);
       if (vehicle) assert.ok(Math.abs(p.travel - distance) < 0.001);
     }

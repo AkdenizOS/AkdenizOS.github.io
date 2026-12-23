@@ -1,4 +1,5 @@
 import { areas, boundary, buildings, places, roads } from "./campus-data.js";
+import { digits, groves as canopy } from "./campus-trees.js";
 import { bounds, edge, inside, rayHit, triangles } from "./campus-geometry.js";
 import { gates } from "./gates.js";
 import { teknokent } from "./teknokent.js";
@@ -490,9 +491,12 @@ function busStop(m, x, z) {
 const flora = new Map();
 for (const b of [...roads, ...areas]) cache(b, flora);
 const groves = new Map();
-const groveDensity = 0.68;
 function treeAt(x, z, r) {
-  return trees(Math.floor(x / cell), Math.floor(z / cell)).some((t) => hypot(t.x - x, t.z - z) < r + 0.22);
+  const reach = r + 0.22;
+  for (let i = Math.floor((x - reach) / cell); i <= Math.floor((x + reach) / cell); i++)
+    for (let j = Math.floor((z - reach) / cell); j <= Math.floor((z + reach) / cell); j++)
+      if (trees(i, j).some((t) => hypot(t.x - x, t.z - z) < reach)) return true;
+  return false;
 }
 function trees(i, j) {
   const id = key(i, j);
@@ -502,20 +506,17 @@ function trees(i, j) {
   if (i === Math.floor(-553 / cell) && j === Math.floor(-721 / cell)) {
     for (let k = 0; k < 10; k++) {
       const a = k * TAU / 10;
-      items.push({ x: -553 + 14 * cos(a), z: -721 + 14 * sin(a), h: 5.6 + k % 3, style: k % 2 ? 0.97 : 0.67 });
+      items.push({ x: -553 + 14 * cos(a), z: -721 + 14 * sin(a), h: 5.6 + k % 3, w: 0.34 * (5.6 + k % 3), style: k % 2 ? 0.97 : 0.67 });
     }
   }
-  let seed = (i * 57331 + j * 149 + 673) >>> 0;
-  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const local = flora.get(id) || [];
-  for (let a = 0; a < 36; a++) {
-    const x = (i + ((a % 6) + 0.12 + 0.75 * rand()) / 6) * cell,
-      z = (j + (Math.floor(a / 6) + 0.12 + 0.75 * rand()) / 6) * cell;
-    const h = 4.4 + rand() * 5,
-      style = rand(),
-      odds = rand();
+  const planted = canopy[`${i},${j}`] || "";
+  for (let k = 0; k < planted.length; k += 4) {
+    const [u, v, height, crown] = [0, 1, 2, 3].map((n) => digits.indexOf(planted[k + n]));
+    const x = i * cell + u,
+      z = j * cell + v,
+      h = height / 2,
+      w = crown / 10;
     if (
-      odds > groveDensity ||
       (abs(x + 553) < 19 && abs(z + 721) < 19) ||
       gates.some(g => abs(g.x-x)<20 && abs(g.z-z)<20) ||
       inMarket(x, z) ||
@@ -533,42 +534,27 @@ function trees(i, j) {
         const a = sin(spot.angle),
           b = cos(spot.angle),
           along = -a * dx - b * dz;
-        const clearance = spot.gap >= 12 ? 5 + h * 0.34 : 4;
+        const clearance = spot.gap >= 12 ? 5 + w : 4;
         return along >= -8 && along < (spot.gap || 6) && abs(dx * b - dz * a) < clearance;
       })
     )
       continue;
-    let density = 0.27;
-    for (const b of local) {
-      if (b.w) {
-        if (edge(b.p, x, z, true).d < b.w / 2 + 1.4) {
-          density = 0;
-          break;
-        }
-      } else if (inside(b.p, x, z)) {
-        if (b.type === "trees") density = groveDensity;
-        else if (b.type === "grass") density = Math.max(0.39, density);
-        else {
-          density = 0;
-          break;
-        }
-      }
-    }
-    if (odds > density) continue;
-    items.push({ x, z, h, style });
+    // The canopy map has no species. Tall narrow crowns read as conifers, the rest as broadleaf trees.
+    const shade = ((u * 37 + v * 61) % 97) / 97;
+    items.push({ x, z, h, w, style: w < h * 0.42 ? 0.32 * shade : 0.33 + 0.57 * shade });
   }
   groves.set(id, items);
   return items;
 }
 function vegetation(m, i, j, close, fixtures) {
   if (fixtures) for (const item of fixtures) item.build(m, item.x, item.z);
-  for (const { x, z, h, style } of trees(i, j)) {
+  for (const { x, z, h, w: crown, style } of trees(i, j)) {
     if (close && style > 0.91) {
       m.at(pose(x, 0.78, z, h), () => palm(m, h, 14));
       continue;
     }
     const pine = style < 0.32,
-      w = h * (pine ? 0.16 : 0.34),
+      w = crown / 1.2,
       y = 0.94;
     m.lathe(
       0x735039,
@@ -581,7 +567,7 @@ function vegetation(m, i, j, close, fixtures) {
       ],
       5
     );
-    const c = style < 0.16 ? 0x396c51 : style < 0.5 ? 0x438652 : style < 0.78 ? 0x65a44f : 0x81ac48;
+    const c = treeColor(style);
     if (pine) {
       m.lathe(
         c,
@@ -640,6 +626,28 @@ function vegetation(m, i, j, close, fixtures) {
         }
     }
   }
+}
+const treeColor = (style) => (style < 0.16 ? 0x396c51 : style < 0.5 ? 0x438652 : style < 0.78 ? 0x65a44f : 0x81ac48);
+// One mesh per square holds everything far from the player.
+const square = 2 * cell;
+const squareOf = (x, z) => key(Math.floor(x / square), Math.floor(z / square));
+const districts = new Map();
+for (const b of blocks) {
+  const id = squareOf(b.x, b.z);
+  if (!districts.has(id)) districts.set(id, []);
+  districts.get(id).push(b);
+}
+function distant(m, i, j) {
+  for (const b of districts.get(key(i, j)) || []) teknokent(m, b, false) || buildingModel(m, b, false);
+  for (const u of [2 * i, 2 * i + 1])
+    for (const v of [2 * j, 2 * j + 1])
+      for (const { x, z, h, w, style } of trees(u, v)) {
+        m.lathe(0x735039, x, 0.94, z, [[0.24, 0], [0, h * 0.55]], 3);
+        const crown = style < 0.32
+          ? [[0, h * 0.21], [w, h * 0.31], [0, h]]
+          : [[0, h * 0.35], [w * 0.83, h * 0.54], [w * 0.65, h * 0.84], [0, h]];
+        m.lathe(treeColor(style), x, 0.94, z, crown, 5);
+      }
 }
 function approaches(m) {
   for (const { spot } of stops) {
@@ -739,6 +747,7 @@ export function campus(r) {
   const water = r.mesh((m) => {
     ponds.forEach((o) => polygon(m, o.p, ...surfaces.water));
   });
+  const horizon = new Map();
   const cache = new Map();
   // Only retain recently visible tiles. Creation is spread across frames while travelling.
   let frame = 0,
@@ -771,7 +780,34 @@ export function campus(r) {
       }
     }
     if (r.visible(0, 4, 10, 27)) plaza(undefined, 4);
+    // From the air, squares beyond the detailed surroundings use their merged mesh.
+    const far = new Set();
+    if (r.reach() > 240) {
+      const squares = [];
+      const span = Math.ceil(r.reach() / square),
+        a = Math.floor(x / square),
+        b = Math.floor(z / square);
+      for (let i = a - span; i <= a + span; i++)
+        for (let j = b - span; j <= b + span; j++) {
+          const u = (i + 0.5) * square,
+            v = (j + 0.5) * square,
+            d = hypot(u - x, v - z);
+          if (d < 220) continue;
+          far.add(key(i, j));
+          if (r.visible(u, 8, v, 110)) squares.push({ i, j, d });
+        }
+      squares.sort((a, b) => a.d - b.d);
+      for (const { i, j } of squares) {
+        const id = key(i, j);
+        if (!horizon.has(id)) {
+          if (performance.now() > budget) continue;
+          horizon.set(id, r.mesh((m) => distant(m, i, j)));
+        }
+        horizon.get(id)(undefined, 0, false);
+      }
+    }
     for (const b of blocks) {
+      if (far.has(squareOf(b.x, b.z))) continue;
       if (!r.visible(b.x, 9, b.z, b.r + 12)) continue;
       const close = hypot(Math.max(0, b.left - x, x - b.right), Math.max(0, b.back - z, z - b.front), jump) < (light ? 44 : 67);
       if (!close || !draw(b, (m) => teknokent(m, b, true) || buildingModel(m, b, true), 4, true))
@@ -783,7 +819,7 @@ export function campus(r) {
       for (let j = v - 4; j <= v + 4; j++) {
         const a = (i + 0.5) * cell,
           b = (j + 0.5) * cell;
-        if (!r.visible(a, 5, b, 46)) continue;
+        if (far.has(squareOf(a, b)) || !r.visible(a, 5, b, 46)) continue;
         const close = hypot(a - x, b - z, jump) < (light ? 48 : 101);
         const id = key(i, j);
         draw(2 * id + Number(close), (m) => vegetation(m, i, j, close, street.get(id)), close ? 4 : 0, true);

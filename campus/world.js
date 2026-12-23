@@ -217,6 +217,7 @@ uniform sampler2D clouds;
 uniform mat4 lightVP;
 uniform vec3 eye, hero;
 uniform bool lightweight;
+uniform float haze;
 const int kind = ${kind};
 uniform float time;
 out vec4 frag;
@@ -325,7 +326,7 @@ void main(){
       c+=base*vec3(.82,.52,.19)*pool*pool*smoothstep(.6,1.7,skyLight)*(1.-smoothstep(3.,5.,p.y));
     }
   }
-  float fog=1.-exp(-(lightweight ? .000105 : .000044)*dist*dist);
+  float fog=1.-exp(-haze*dist*dist);
   frag=vec4(mix(c,air,fog),coverage);
 }`;
 
@@ -358,7 +359,7 @@ export function renderer(canvas) {
   );
   const locations = (pr) =>
     Object.fromEntries(
-      ["vp", "model", "time", "eye", "hero", "lightVP", "lightweight", "skyLight", "lamps[0]"].map((k) => [
+      ["vp", "model", "time", "eye", "hero", "lightVP", "lightweight", "haze", "skyLight", "lamps[0]"].map((k) => [
         k,
         gl.getUniformLocation(pr, k)
       ])
@@ -414,6 +415,7 @@ export function renderer(canvas) {
     eye,
     hero,
     lightVP = sunlight,
+    reach = 228,
     fadeLeft, fadeRight, fadeBack, fadeFront,
     width, height, horizontal, vertical;
   const calls = [];
@@ -449,7 +451,7 @@ export function renderer(canvas) {
     };
     return draw;
   }
-  // Keep the corners inside the 400 m far plane for every camera angle.
+  // Keep the corners inside the far plane for every camera angle.
   const sky = mesh((m) => m.box(0, 0, 0, 0, 456, 456, 456));
   function camera(position, target, wide = 0, aim = target) {
     width = canvas.clientWidth;
@@ -472,10 +474,14 @@ export function renderer(canvas) {
     fadeRight = Math.max(hero[0], eye[0]) + fadeRadius;
     fadeBack = Math.min(hero[2], eye[2]) - fadeRadius;
     fadeFront = Math.max(hero[2], eye[2]) + fadeRadius;
+    // The view opens up with altitude.
+    const altitude = clamp((hero[1] - 5) / 25, 0, 1);
+    reach = light ? 150 + 170 * altitude : 228 + 572 * altitude;
     // From the air a farther near plane keeps the thin layers of paths and lawns apart.
-    const near = hero[1] > 14 ? 1 : 0.1;
+    const near = hero[1] > 14 ? 1 + altitude : 0.1,
+      far = 1.755 * reach;
     vp = multiply(
-      [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, -1 - near * 0.005, -1, 0, 0, -2 * near, 0],
+      [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, -1 - 2 * near / far, -1, 0, 0, -2 * near, 0],
       view(eye, unit(sub(eye, aim)))
     );
   }
@@ -487,7 +493,7 @@ export function renderer(canvas) {
   }
   function visible(x, y, z, radius) {
     const depth = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-    if (depth < -radius || depth > (light ? 150 : 228) + radius) return false;
+    if (depth < -radius || depth > reach + radius) return false;
     const u = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
     const v = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
     return Math.abs(u) <= depth + radius * horizontal && Math.abs(v) <= depth + radius * vertical;
@@ -503,6 +509,8 @@ export function renderer(canvas) {
         if (loc.vpFrame !== vp) {
           loc.vpFrame = vp;
           gl.uniform1i(loc.lightweight, Number(light));
+          // Objects fade out completely where drawing stops.
+          gl.uniform1f(loc.haze, 2.3 / reach ** 2);
           gl.uniformMatrix4fv(loc.vp, false, vp);
           gl.uniformMatrix4fv(loc.lightVP, false, lightVP);
           gl.uniform3fv(loc.eye, eye);
@@ -534,11 +542,12 @@ export function renderer(canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
-    sky(pose(...eye), 2);
+    const wide = reach / 228;
+    sky(multiply(pose(...eye), [wide, 0, 0, 0, 0, wide, 0, 0, 0, 0, wide, 0, 0, 0, 0, 1]), 2);
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     pass(false, time, skyLight);
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     calls.length = 0;
   }
-  return { mesh, lamps, camera, paint, project, visible, eye: () => eye, setLightweight, lightweight: () => light };
+  return { mesh, lamps, camera, paint, project, visible, reach: () => reach, eye: () => eye, setLightweight, lightweight: () => light };
 }

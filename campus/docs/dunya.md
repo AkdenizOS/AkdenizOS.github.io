@@ -13,6 +13,7 @@
 
 - Metre kullan. +X kuzey, +Z doğu, Y yükseklik. `campus-map.js` haritaya yansıtır. OSM kimliğini veya etiketi arayarak ilgili tek kaydı bul.
 - Geometri ile `slide`, `canDrive`, `cameraGap` ve gerekiyorsa `stops` uyumunu kontrol et. Ayrıntılı çizimi yakın mesafeyle sınırla.
+- Ağaçlar `campus-trees.js` içindeki uydu verisinden gelir, elle veya rastgele ağaç ekleme. Harita verisi veya otobüs güzergâhı değişirse `tools/trees.py` ile yeniden üret.
 - Harita verisi değişiyorsa `tools/campus.py` üretimini `campus/` klasöründen çalıştır. Mühendislik kanatları belirli poligon köşelerine bağlıdır. Üretimden sonra şekli ve kapı erişimini doğrula.
 - `tests/campus.test.mjs` ile kontrol et. Haritadan bölgeye git, yaya ve araçla yaklaş. Uzak silüeti, yakın cepheyi ve ters açıdaki kamerayı incele.
 

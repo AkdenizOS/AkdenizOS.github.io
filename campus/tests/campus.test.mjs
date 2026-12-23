@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { courtHeight, stairTilt, stairTop, facadeDistance, seats, standingPoint, tables } from "../faculty.js";
 import { areas, boundary, buildings, places, roads } from "../campus-data.js";
+import { digits, groves } from "../campus-trees.js";
 import { edge, inside, triangles } from "../campus-geometry.js";
 import { gates } from "../gates.js";
 import { olbia, cafeSeats } from "../olbia.js";
@@ -245,4 +246,22 @@ test("gate piers block movement while lanes and walking passages stay clear", ()
       }
     }
   }
+});
+
+test("mapped trees stand on campus, off the roads, buildings and water", () => {
+  const wet = areas.filter(a => a.type === "water");
+  let count = 0;
+  for (const [id, planted] of Object.entries(groves)) {
+    const [i, j] = id.split(",").map(Number);
+    for (let k = 0; k < planted.length; k += 4) {
+      const [u, v, height, crown] = [...planted.slice(k, k + 4)].map(c => digits.indexOf(c));
+      const x = i * 64 + u, z = j * 64 + v, at = `${x}, ${z}`;
+      assert.ok(inside(boundary, x, z), "outside at " + at);
+      assert.ok(height >= 6 && crown > 0, "size at " + at);
+      for (const b of [...buildings, ...wet]) assert.ok(!inside(b.p, x, z), "building or water at " + at);
+      for (const road of roads) assert.ok(edge(road.p, x, z, true).d > road.w / 2, "road at " + at);
+      count++;
+    }
+  }
+  assert.ok(count > 20000);
 });
