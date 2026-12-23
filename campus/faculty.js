@@ -101,10 +101,7 @@ export function stairTilt(x, z, dx, dz, y, reach, tilt) {
     const height = stairTop(x + dx * s, z + dz * s);
     if (height) tilt = Math.max(tilt, Math.atan2(height + 0.7 - y, Math.max(0.1, s - 0.2)));
   }
-  const distance = (top - z) / dz;
-  if (distance > 0 && distance < reach && Math.abs(x + dx * distance) < inner)
-    return Math.atan2(landing + 1.6 - y, Math.max(0.1, distance - 0.56));
-  return -PI / 2;
+  return tilt;
 }
 
 const ivory = 0xe3dfd8,
@@ -703,9 +700,9 @@ export function faculty(r) {
           u = halfWidth(1);
         m.face(stone, [-w, base, bottom], [w, base, bottom], [u, landing, top], [-u, landing, top]);
       }
+    });
   // The camera always clears the stairs, so they stay solid like the furniture.
   const stairs = r.mesh(staircase);
-    });
   const exterior = building(true),
     silhouette = building(false);
   // Table tops stay opaque when the camera fades walls in front of the avatar.
@@ -716,8 +713,8 @@ export function faculty(r) {
   return (x, z) => {
     if (!r.visible(0, 9, -19, 28)) return;
     const close = Math.hypot(x, z + 19) < 55;
-    if (close) stairs();
     (close ? exterior : silhouette)(undefined, 4);
+    if (close) stairs();
     if (close && r.visible(-13, 1.5, -8, 9)) furniture();
     panes(undefined, 5);
   };
