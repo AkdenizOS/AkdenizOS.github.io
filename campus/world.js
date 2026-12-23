@@ -246,6 +246,7 @@ void main(){
   vec3 air=mix(vec3(.80,.916,.97),vec3(1.,.67,.43),dusk);
   air=mix(air,vec3(.13,.20,.34),night);
   vec3 c=tint;
+  float coverage=1.;
   if(kind==2){
     vec3 zenith=mix(vec3(.155,.552,.944),vec3(.37,.37,.69),dusk);
     zenith=mix(zenith,vec3(.028,.052,.15),night);
@@ -288,14 +289,14 @@ void main(){
     c*=1.-.28*smoothstep(.39,.46,line);
     c*=.68+.32*shadow(p+normalize(n)*.06);
   }else if(kind==0 || kind==4){
-    if(kind==4 && p.y>max(1.07,hero.y-.72)){
+    if(kind==4){
       vec3 aim=hero-eye;
       float along=dot(aim,ray);
       float gap=length(aim-along*ray);
-      if(dist<along-.27 && gap<${fadeRadius}){
-        float visibility=smoothstep(.85,${fadeRadius},gap);
-        if(hash(gl_FragCoord.xy)>visibility) discard;
-      }
+      // Multisampling turns the partial coverage of this one-pixel rim into a smooth edge.
+      float rim=clamp((gap-${fadeRadius})/max(fwidth(gap),1e-4)+1.,0.,1.);
+      if(p.y>max(1.07,hero.y-.72) && dist<along-.27) coverage=rim;
+      if(coverage<=0.) discard;
     }
     vec3 N=normalize(n);
     if(dot(N,ray)>0.) N=-N;
@@ -325,7 +326,7 @@ void main(){
     }
   }
   float fog=1.-exp(-(lightweight ? .000105 : .000044)*dist*dist);
-  frag=vec4(mix(c,air,fog),1.);
+  frag=vec4(mix(c,air,fog),coverage);
 }`;
 
 export function renderer(canvas) {
@@ -534,7 +535,9 @@ export function renderer(canvas) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     sky(pose(...eye), 2);
+    gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     pass(false, time, skyLight);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     calls.length = 0;
   }
   return { mesh, lamps, camera, paint, project, visible, eye: () => eye, setLightweight, lightweight: () => light };
