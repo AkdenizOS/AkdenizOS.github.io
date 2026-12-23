@@ -21,7 +21,7 @@ import {
 } from "./campus.js";
 import { colors, npcOutfits, students } from "./students.js";
 import { interior } from "./interior.js";
-import { aisleTilt, seats, standingPoint } from "./faculty.js";
+import { stairTilt, seats, standingPoint } from "./faculty.js";
 import { boardingDistance, passengerSeats, spawn } from "./fleet.js";
 import { gameAudio, stopGameAudio, trafficAudio, unlock } from "./audio.js";
 import { classroom, doors, number, chairs, indoors, stages } from "./classrooms.js";
@@ -1097,7 +1097,9 @@ export function createGame(events) {
         reach = Math.min(arm, Math.max(4.2, (gap - 0.21) * 1.15));
         obstruction = Math.acos(clamp((gap - 0.21) / reach, 0, 1));
       }
-      obstruction = Math.max(obstruction, aisleTilt(player.x, player.z, sin(angle), cos(angle), target[1], reach));
+      const clear = Math.max(tiltNow, obstruction);
+      const raised = stairTilt(player.x, player.z, sin(angle), cos(angle), target[1], reach, clear);
+      if (raised > clear) obstruction = raised;
       const above = clamp((player.jump - 5) / 8, 0, 1);
       obstruction = toward(obstruction, -PI / 2, above);
       reach = toward(reach, arm, above);
@@ -1358,9 +1360,9 @@ export function createGame(events) {
     previous = now;
     elapsed += dt;
     const travel = player.travel;
+    transit.update(Date.now());
     updateTitle(dt);
     if (!player.passenger && !titled) {
-    transit.update(Date.now());
       advance(dt);
       updateRod();
       transmit(now);

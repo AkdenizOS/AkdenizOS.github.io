@@ -82,16 +82,24 @@ export function facadeDistance(x, z, dx, dz) {
 }
 
 const slope = (halfWidth(0) - halfWidth(1)) / (bottom - top);
-// From either lower aisle the stair wall slopes down towards the plaza.
-export function aisleTilt(x, z, dx, dz, y, reach) {
-  const side = Math.sign(x);
-  const gap = Math.abs(x) - halfWidth(flight(z)) - parapet;
-  if (z <= top || z >= bottom || gap <= 0 || Math.abs(x) >= inner) return -PI / 2;
-  const crossing = gap / (dz * slope - side * dx);
-  const hit = z + dz * crossing;
-  if (crossing > 0 && crossing < reach && hit > top && hit < bottom) {
-    const height = base + count * rise * flight(hit) + 1.1;
-    return Math.atan2(height + 0.55 - y, Math.max(0.1, crossing - 0.2));
+// Top of the stairs, their sloping parapets and the terrace. The camera has to stay above it.
+export function stairTop(x, z) {
+  if (z > bottom + 0.4 || z < canopy || Math.abs(x) > inner) return 0;
+  // A rail guards the terrace edge on both sides of the stairs.
+  if (Math.abs(x) > halfWidth(1) && Math.abs(z - top) < 0.4) return landing + 0.85;
+  if (z <= top) return landing;
+  const t = flight(z),
+    side = Math.abs(x) - halfWidth(t);
+  if (side > parapet + 0.25) return 0;
+  if (Math.abs(z - bottom) < 0.4 && side > -0.25) return base + 1.85;
+  return base + count * rise * t + (side > -0.25 ? 1.1 : 0);
+}
+// Raise the boom just enough to pass over everything between the player and the camera.
+export function stairTilt(x, z, dx, dz, y, reach, tilt) {
+  if (Math.abs(x) > inner + reach || z > bottom + reach + 1 || z < canopy) return tilt;
+  for (let s = 0.3; s < reach * Math.cos(tilt) + 0.2; s += 0.1) {
+    const height = stairTop(x + dx * s, z + dz * s);
+    if (height) tilt = Math.max(tilt, Math.atan2(height + 0.7 - y, Math.max(0.1, s - 0.2)));
   }
   const distance = (top - z) / dz;
   if (distance > 0 && distance < reach && Math.abs(x + dx * distance) < inner)
@@ -687,7 +695,6 @@ export function faculty(r) {
         if (detail) roofSign(m);
       });
       if (detail) {
-        staircase(m);
         plaza(m);
         m.at(facadeFrame(0, 0, 1.55, 1), () => canteen(m));
       } else {
@@ -696,6 +703,8 @@ export function faculty(r) {
           u = halfWidth(1);
         m.face(stone, [-w, base, bottom], [w, base, bottom], [u, landing, top], [-u, landing, top]);
       }
+  // The camera always clears the stairs, so they stay solid like the furniture.
+  const stairs = r.mesh(staircase);
     });
   const exterior = building(true),
     silhouette = building(false);
@@ -707,6 +716,7 @@ export function faculty(r) {
   return (x, z) => {
     if (!r.visible(0, 9, -19, 28)) return;
     const close = Math.hypot(x, z + 19) < 55;
+    if (close) stairs();
     (close ? exterior : silhouette)(undefined, 4);
     if (close && r.visible(-13, 1.5, -8, 9)) furniture();
     panes(undefined, 5);
