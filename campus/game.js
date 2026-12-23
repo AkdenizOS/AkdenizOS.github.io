@@ -5,6 +5,7 @@ import { airborne, flightGear, flightPose, flightStep, takeOff } from "./flight.
 import { setupMapOverlay } from "./campus-map.js";
 import { cafeSeats, inMarket } from "./olbia.js";
 import { driveStep, rigs, vehicles } from "./vehicles.js";
+import { busNetwork } from "./bus.js";
 import {
   canDrive,
   campus,
@@ -150,6 +151,9 @@ export function createGame(events) {
     models,
     interiorDraw,
     rides,
+    transit,
+    aboard,
+    alight = false,
     active = false,
     frame,
     previous = 0,
@@ -298,6 +302,7 @@ export function createGame(events) {
       return false;
     }
     resetMotion();
+    aboard = null;
     near = seatView = null;
     if (room) {
       for (const offset of [0, -1.1, 1.1, -2.2, 2.2, -3.3, 3.3]) {
@@ -389,6 +394,7 @@ export function createGame(events) {
       world = campus(r);
       models = students(r);
       rides = vehicles(r);
+      transit = busNetwork(r);
       gear = flightGear(r);
       interiorDraw = interior(r);
     }
@@ -615,8 +621,38 @@ export function createGame(events) {
     }
     return best;
   }
+  function boardBus(bus) {
+    resetMotion();
+    aboard = bus;
+    alight = false;
+    player.rod = 0;
+    pitch = 0.3;
+    events.tone("bus", 660, 880, 0.18);
+    events.hint(bus.code + " · Sonraki durak " + bus.stop, 2600);
+  }
+  function leaveBus() {
+    // Prefer the middle door and use the front one when something blocks the kerb.
+    const spots = transit.exit(aboard);
+    const [x, z] = spots.find(([a, b]) => canDrive(a, b, 0, 1)) || spots[0];
+    Object.assign(player, { x, z, y: ground(x, z), yaw: aboard.yaw - PI / 2 });
+    aboard = null;
+    pitch = 0.21;
+    events.hint("Otobüsten indin.", 1500);
+  }
+  function rideBus() {
+    transit.carry(player, aboard);
+    if (alight && aboard.open === 1) leaveBus();
+    else if (!look && document.pointerLockElement !== canvas) angle = turn(angle, aboard.yaw - PI, 0.06);
+  }
   function action() {
     const { room, x, z, rod } = player;
+    if (aboard) {
+      if (aboard.open === 1) return ["Otobüsten in", leaveBus];
+      return [alight ? "Durakta ineceksin · Vazgeç" : "İnecek var", () => {
+        alight = !alight;
+        if (alight) events.tone("bus", 1180, 1180, 0.22);
+      }];
+    }
     if (player.flying) return ["", () => {}];
     if (player.passenger) return ["Araçtan in", events.unboard];
     if (player.vehicle) return ["Araçtan in", () => ride(0)];
@@ -632,6 +668,8 @@ export function createGame(events) {
         ];
     }
     if (room > 1 && z > 6.2 && Math.abs(x) < 2) return ["Koridora çık", () => enter(1)];
+    const bus = transit?.boardable(player);
+    if (bus) return [bus.code + " otobüsüne bin", () => boardBus(bus)];
     const driver = !room && !player.jump && !rod && nearbyDriver();
     if (driver) {
       const label = driver.vehicle === 2 ? "Motora bin" : "Arabaya bin";
@@ -670,7 +708,7 @@ export function createGame(events) {
     action()[1]();
   }
   function jump() {
-    if (player.vehicle) return;
+    if (player.vehicle || aboard) return;
     if (player.seat) stand();
     jumpBuffer = 0.13;
   }
@@ -700,7 +738,7 @@ export function createGame(events) {
       }
       return;
     }
-    if (e.code === "KeyV" && !e.repeat && !player.room && !player.passenger) {
+    if (e.code === "KeyV" && !e.repeat && !player.room && !player.passenger && !aboard) {
       toggleGarage(garage.hidden);
       e.preventDefault();
       return;
@@ -924,6 +962,7 @@ export function createGame(events) {
       if (!vehicle) events.unboard();
       return;
     }
+    if (aboard) return events.hint("Önce otobüsten in.");
     resetMotion();
     canvas.focus({ preventScroll: true });
     if (player.room) return;
@@ -963,6 +1002,8 @@ export function createGame(events) {
     const dx = chatWalk ? chatWalk.dx : horizontal + down("right") - down("left");
     const dz = chatWalk ? chatWalk.dz : vertical + down("down") - down("up");
     taps.clear();
+    if (aboard) return rideBus();
+    if (transit.clearLane(p) && p.vehicle) p.speed = 0;
     const strength = hypot(dx, dz);
     if (p.seat) {
       if (strength < 0.06) return;
@@ -1045,7 +1086,7 @@ export function createGame(events) {
     const parking = player.vehicle === 3 && player.reversing && !look && document.pointerLockElement !== canvas && !reduced.matches;
     if (parking) tilt = Math.max(tilt, 0.73);
     const length = atTable ? zoom * 0.79 : parking ? Math.max(zoom, 11) :
-      zoom + strideZoom * 0.55 + (player.vehicle ? 1.4 + Math.abs(player.speed) * 0.045 : 0) + air * (1.6 + pace * 0.03);
+      zoom + strideZoom * 0.55 + (aboard ? 9 : player.vehicle ? 1.4 + Math.abs(player.speed) * 0.045 : 0) + air * (1.6 + pace * 0.03);
     arm = toward(arm, length, 1 - Math.exp(-dt * 4));
     let obstruction = -PI / 2,
       reach = arm;
@@ -1152,7 +1193,9 @@ export function createGame(events) {
       }
       if (b.rod === 3 && p.rod !== 3) p.caught = elapsed;
       p.rod = b.rod;
-      if (!p.vehicle) gait(p, flying ? 0 : delta, dt);
+      const bus = transit.ridden(b);
+      if (bus) transit.carry(p, bus);
+      else if (!p.vehicle) gait(p, flying ? 0 : delta, dt);
     }
     // Each passenger uses the driver's interpolated pose, regardless of roster order.
     for (const p of players.values()) {
@@ -1238,10 +1281,10 @@ export function createGame(events) {
     const course = rooms[room - 2];
     const back = $("#leaveRoom");
     setHidden(back, !room);
-    setHidden($("#transport"), !!room || !!player.passenger);
+    setHidden($("#transport"), !!room || !!player.passenger || !!aboard);
     setHidden(hornButton, !player.vehicle || !!player.passenger);
-    setHidden(jumpButton, !!player.passenger);
-    setHidden($("#stick"), !!player.passenger);
+    setHidden(jumpButton, !!player.passenger || !!aboard);
+    setHidden($("#stick"), !!player.passenger || !!aboard);
     $("#cove").classList.toggle("driving", !!player.vehicle);
     const symbol = player.vehicle ? "■" : "↑";
     if (jumpButton.textContent !== symbol) {
@@ -1267,7 +1310,13 @@ export function createGame(events) {
     }
     let title = "",
       info = "";
-    if (room > 1) {
+    const stand = !room && !player.flying && !aboard && transit.board(player);
+    if (aboard) {
+      title = aboard.code;
+      info = (aboard.wait ? "Durak: " : "Sonraki durak: ") + aboard.stop;
+    } else if (stand) {
+      [title, info] = stand;
+    } else if (room > 1) {
       title = course?.name || "Boş derslik";
       const next = course && stages[course.level + 1];
       info =
@@ -1311,6 +1360,7 @@ export function createGame(events) {
     const travel = player.travel;
     updateTitle(dt);
     if (!player.passenger && !titled) {
+    transit.update(Date.now());
       advance(dt);
       updateRod();
       transmit(now);
@@ -1330,7 +1380,10 @@ export function createGame(events) {
     const lighting = player.room ? 0 : skyLight(explore.sky.value, hour);
     const ambient = reduced.matches ? 0 : elapsed;
     if (player.room) interiorDraw(player.room, rooms[player.room - 2]?.level);
-    else world.outdoor(player, lighting);
+    else {
+      world.outdoor(player, lighting);
+      transit.draw(player, aboard);
+    }
     drawActors(dt);
     updateMapOverlay(player, lighting, angle + PI);
     // A scenic stop is not a visit and must not earn exploration points.
