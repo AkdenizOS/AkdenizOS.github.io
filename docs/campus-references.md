@@ -119,3 +119,20 @@ Oyun görselleri çalışma anında indirmez. [Bina modelleri](../campus/campus-
 - [Olbia](../campus/olbia.js) revakları ve [Mühendislik](../campus/faculty.js) avlusu ayrı modellerdir. Yakındaki geometriler kolon, cam bölme ve bitki ayrıntılarını taşır.
 
 Diş Hekimliği ve Sağlık Bilimleri cepheleri için bina kimliği, kütüphane için giriş görüntüsü, Teknokent için blok numarası ve bisiklet şeritleri için çizgi koordinatları eksik. Bu veriler olmadan komşu yapılara cephe aktarımı veya rota çizimi yapılmaz.
+
+## Palmiyeler
+
+Kaynak: [Meltem Kapısı'ndan Batı Kapısı'na yol videosu, Eylül 2026](https://www.instagram.com/reel/DcyhcCqtRkW/). Konumlar `campus-trees.js` verisindeki ağaçlardır. Görüntü yalnızca türü belirler.
+
+| Yer | Zaman | Görünen |
+|---|---|---|
+| Meltem Kapısı ile Hukuk kavşağı arası | 00:12–00:14, 00:22, 00:36 | Refüjde ve iki yol kenarında uzun palmiyeler, refüjde aralarında kısa yuvarlak ağaçlar |
+| Hukuk kavşağının batısı | 01:20, 01:28–01:33 | Refüjde uzun palmiyeler, yol kenarlarında geniş yapraklı ağaçlar |
+
+- 6,5 metreden uzun ağaçların palmiye, kısaların geniş yapraklı sayılması tahmindir.
+- Kız yurdu girişinde (00:43–00:48) bir palmiye kümesi, Rektörlük sapağında (00:50) alçak ve geniş taçlı bir palmiye görünür. Yerleri kesinleşmediği için modele eklenmedi.
+- Kız yurdu alanında yeni yurt binalarının inşaatı sürüyor (00:43–00:48).
+
+## Resmî yerleşim planı
+
+[28 Nisan 2025 tarihli plan](https://web.archive.org/web/20260609022645/https://webis.akdeniz.edu.tr/uploads/1021/content/20250428%20Kampu%CC%88s_Vaziyet_Plan%C4%B1.pdf) bina adlarını, izlerini ve kapıları gösterir. [Yapı İşleri sayfası](https://yapi.akdeniz.edu.tr/tr/kampus_vaziyet_plani-2270) 27 Temmuz 2026 tarihli daha yeni bir plana bağlanır.

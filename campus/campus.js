@@ -498,6 +498,17 @@ function treeAt(x, z, r) {
       if (trees(i, j).some((t) => hypot(t.x - x, t.z - z) < reach)) return true;
   return false;
 }
+// The rows where docs/campus-references.md shows tall palms: both verges and the median east of the law
+// faculty roundabout, the median alone west of it. Lower trees between them are broadleaf.
+function palmRow(x, z, h) {
+  if (h < 6.5) return false;
+  if (z > 490 && z < 1105) return x > -457 && x < -424;
+  if (z < 440 && z > -365) {
+    const middle = -440 + (z - 440) * 0.193;
+    return abs(x - middle) < 5;
+  }
+  return false;
+}
 function trees(i, j) {
   const id = key(i, j);
   if (groves.has(id)) return groves.get(id);
@@ -541,7 +552,7 @@ function trees(i, j) {
       continue;
     // The canopy map has no species. Tall narrow crowns read as conifers, the rest as broadleaf trees.
     const shade = ((u * 37 + v * 61) % 97) / 97;
-    items.push({ x, z, h, w, style: w < h * 0.42 ? 0.32 * shade : 0.33 + 0.57 * shade });
+    items.push({ x, z, h, w, style: palmRow(x, z, h) ? 0.97 : w < h * 0.42 ? 0.32 * shade : 0.33 + 0.57 * shade });
   }
   groves.set(id, items);
   return items;
@@ -549,8 +560,9 @@ function trees(i, j) {
 function vegetation(m, i, j, close, fixtures) {
   if (fixtures) for (const item of fixtures) item.build(m, item.x, item.z);
   for (const { x, z, h, w: crown, style } of trees(i, j)) {
-    if (close && style > 0.91) {
-      m.at(pose(x, 0.78, z, h), () => palm(m, h, 14));
+    if (style > 0.91) {
+      if (close) m.at(pose(x, 0.78, z, h), () => palm(m, h, 14));
+      else distantPalm(m, x, z, h);
       continue;
     }
     const pine = style < 0.32,
@@ -627,6 +639,11 @@ function vegetation(m, i, j, close, fixtures) {
     }
   }
 }
+// Beyond the reach of single leaves a palm is a bare trunk under a drooping crown.
+function distantPalm(m, x, z, h) {
+  m.lathe(0x89674c, x, 0.94, z, [[0.3, 0], [0.18, h - 0.4]], 4);
+  m.lathe(0x4a8436, x, 0.94, z, [[2.5, h - 1.5], [1.5, h - 0.1], [0, h + 0.5]], 7);
+}
 const treeColor = (style) => (style < 0.16 ? 0x396c51 : style < 0.5 ? 0x438652 : style < 0.78 ? 0x65a44f : 0x81ac48);
 // One mesh per square holds everything far from the player.
 const square = 2 * cell;
@@ -642,6 +659,10 @@ function distant(m, i, j) {
   for (const u of [2 * i, 2 * i + 1])
     for (const v of [2 * j, 2 * j + 1])
       for (const { x, z, h, w, style } of trees(u, v)) {
+        if (style > 0.91) {
+          distantPalm(m, x, z, h);
+          continue;
+        }
         m.lathe(0x735039, x, 0.94, z, [[0.24, 0], [0, h * 0.55]], 3);
         const crown = style < 0.32
           ? [[0, h * 0.21], [w, h * 0.31], [0, h]]

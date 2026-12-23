@@ -14,7 +14,7 @@ Ağaçların yeri, boyu ve taç genişliği Meta ile World Resources Institute'u
 - Kampüsün uydu görüntüleri 5 Mayıs ve 24 Kasım 2018 tarihli. Sonradan dikilen, kesilen veya büyüyen ağaçlar bu veride yoktur.
 - Üç metreden kısa bitkiler alınmaz. Sık koruda bitişik taçlar tek ağaç sayılabilir.
 - Harita OSM izlerine göre yaklaşık 6 metre kaydırılır. Yola veya binaya denk gelen gövde en fazla 4 metre yana alınır, yer yoksa ağaç çıkarılır.
-- Veride tür bilgisi yoktur. Boyuna göre dar taçlı ağaçlar iğne yapraklı, diğerleri geniş yapraklı çizilir. Bu ayrım tahmindir.
+- Veride tür bilgisi yoktur. Boyuna göre dar taçlı ağaçlar iğne yapraklı, diğerleri geniş yapraklı çizilir. Bu ayrım tahmindir. Palmiyeler yalnızca [görüntülerde palmiye görünen sıralarda](../../docs/campus-references.md#palmiyeler) çizilir.
 - Ceypark halkası, Olbia ve Mühendislik avlusu kendi modellerindeki bitkileri kullanır.
 
 ## Tasarım kaynakları
