@@ -35,7 +35,7 @@ const wings = [
 ];
 export const blocks = [
   ...buildings.filter((b) => b !== engineering),
-  ...wings.map((p) => ({ p, h: 16, kind: "faculty" }))
+  ...wings.map((p) => ({ id: engineering.id, p, h: 16, kind: "faculty" }))
 ].map((b) => ({ ...b, ...bounds(b.p), h: b.h || (b.levels ? b.levels * 3.55 : undefined) }));
 const ponds = areas.filter((a) => a.type === "water");
 export const lake = ponds.find((a) => a.id === 425188376);
