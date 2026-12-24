@@ -25,7 +25,7 @@ window.LAB_COURSES["cse-483"] = {
     { slug: "kosgeb-ileri-lms-sinavlari", unit: "KOSGEB final: İleri Girişimcilik", lecture: "LMS", title: "KOSGEB bölüm sonu sınavları (İleri): 80 soru", min: 40, sections: 8, status: "open",
       desc: "İleri Girişimcilik eğitiminin sekiz bölüm sonu sınavından (Bölüm 9–16) 80 soru, doğru cevapları ve gerekçeleriyle. 📝 LMS sınavı.", tags: ["Final"] },
     { slug: "quiz-havuzu", unit: "KOSGEB final: İleri Girişimcilik", lecture: "Moodle", title: "Quiz soru havuzu", min: 90, sections: 1, status: "open",
-      desc: "Moodle quizlerinden sınıfça toplanan sorular: ders videoları ve KOSGEB kitabı, kaç kez sorulduklarıyla.", tags: ["Final"] },
+      desc: "Moodle quizlerinde çıkmış sorular, kaç kez sorulduklarıyla; ayrı grupta KOSGEB kitabının henüz çıkmamış soruları.", tags: ["Final"] },
     { slug: "girisimcilik-nedir", unit: "Girişimci ve fırsat", lecture: "W1–W2", title: "Girişimcilik nedir: türler ve myth'ler", min: 43, sections: 9, status: "open",
       desc: "Entrepreneur, manager ve investor farkı, girişimcilik türleri, KOBİ sınıflandırması, yeni işler neden batar, girişimcilik myth'leri.", tags: ["Eski KOSGEB sorusu"] },
     { slug: "firsat-yaraticilik-yenilik", unit: "Girişimci ve fırsat", lecture: "W3", title: "İş fırsatı, yaratıcılık ve innovation", min: 41, sections: 9, status: "open",

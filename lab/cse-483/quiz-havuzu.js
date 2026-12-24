@@ -9,12 +9,19 @@
     `https://raw.githubusercontent.com/${REPO}/main/${FILE}`,
     `https://cdn.jsdelivr.net/gh/${REPO}@main/${FILE}`,
   ];
-  const ANSWERS_HASH = "#cevaplar";
+  // Each group has its own links: one for solving, one for the answer list.
+  const GROUPS = [
+    { hash: "#havuz", answersHash: "#cevaplar", title: "Quiz havuzu",
+      note: "Hocanın quizlerinde çıktığı bilinen sorular", has: (q) => inQuiz(q) },
+    { hash: "#kitap", answersHash: "#kitap-cevaplar", title: "Henüz çıkmamış KOSGEB soruları",
+      note: "Çoğu kitabın bölüm sonu testlerinden, quizlerde henüz görülmedi", has: (q) => !inQuiz(q) },
+  ];
+  const SEARCH_LIMIT = 40;
   const STORE = "lab:cse-483/quiz-havuzu/state";
   const narrow = matchMedia("(max-width: 860px)");
   const el = (id) => document.getElementById(id);
 
-  let topics, byId, order, attempts;
+  let group, topics, byId, order, attempts;
   // answers maps a question id to the chosen option's text, so reordering options in the source keeps it valid.
   let state = { current: null, answers: {}, flags: {} };
 
@@ -37,6 +44,11 @@
   const rightText = (q) => q.options[q.answer];
   const isRight = (id) => state.answers[id] === rightText(byId[id]);
   const asked = (q) => q.sources.filter((s) => attempts.includes(s)).length;
+  const inQuiz = (q) => asked(q) > 0 || q.sources.includes("csehavuz");
+  const askedText = (q) => asked(q) ? `${attempts.length} denemede ${asked(q)} kez çıktı`
+    : inQuiz(q) ? "Quizde çıktı, sayısı belli değil" : "Henüz çıkmadı";
+  // Search ignores case and accents, so "girisimci" finds "Girişimci".
+  const fold = (text) => text.toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
   function counts(ids) {
     const done = ids.filter((id) => id in state.answers);
     return { done: done.length, right: done.filter(isRight).length };
@@ -56,18 +68,57 @@
   function setup(pool) {
     attempts = Object.keys(pool.sources).filter((s) => s.startsWith("deneme"));
     byId = Object.fromEntries(pool.questions.map((q) => [q.id, q]));
-    topics = pool.topics.map((t) => ({
-      title: t.title,
-      ids: pool.questions.filter((q) => q.topic === t.id).sort((a, b) => asked(b) - asked(a)).map((q) => q.id),
-    })).filter((t) => t.ids.length);
-    order = topics.flatMap((t) => t.ids);
+    for (const g of GROUPS) {
+      g.topics = pool.topics.map((t) => ({
+        title: t.title,
+        ids: pool.questions.filter((q) => q.topic === t.id && g.has(q)).sort((a, b) => asked(b) - asked(a)).map((q) => q.id),
+      })).filter((t) => t.ids.length);
+      g.order = g.topics.flatMap((t) => t.ids);
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(STORE)) || {};
       for (const [id, text] of Object.entries(saved.answers || {})) if (byId[id]?.options.includes(text)) state.answers[id] = text;
       for (const id of Object.keys(saved.flags || {})) if (byId[id]) state.flags[id] = true;
       state.current = saved.current;
     } catch (e) { /* unreadable storage: start fresh */ }
-    if (!byId[state.current]) state.current = order[0];
+  }
+
+  function enter(next) {
+    if (group !== next) el("answers-list").replaceChildren();
+    group = next;
+    ({ topics, order } = group);
+    if (!order.includes(state.current)) state.current = order.find((id) => !(id in state.answers)) || order[0];
+  }
+
+  function showHome() {
+    el("groups").replaceChildren(...GROUPS.map((g) => {
+      const row = node("li"), link = node("a", "group"), { done, right } = counts(g.order);
+      link.href = g.hash;
+      link.append(node("strong", "", g.title), node("span", "", g.note),
+        node("span", "", `${g.order.length} soru · ${g.topics.length} konu${done ? ` · ${done} yanıtlandı, ${right} doğru` : ""}`));
+      row.append(link);
+      return row;
+    }));
+    show("home");
+    search();
+  }
+
+  function search() {
+    const text = fold(el("search").value.trim()), active = text.length > 1;
+    const found = !active ? [] : GROUPS.flatMap((g) => g.order.filter((id) => fold([byId[id].stem, ...byId[id].options].join("\n")).includes(text)).map((id) => [g, id]));
+    el("groups").hidden = active;
+    el("search-status").hidden = !active;
+    el("search-status").textContent = !found.length ? "Eşleşen soru yok."
+      : `${found.length} soru bulundu${found.length > SEARCH_LIMIT ? `, ilk ${SEARCH_LIMIT} tanesi gösteriliyor` : ""}.`;
+    el("search-results").replaceChildren(...found.slice(0, SEARCH_LIMIT).map(([g, id]) => answerCard(id, g.title)));
+  }
+
+  function route() {
+    const next = GROUPS.find((g) => [g.hash, g.answersHash].includes(location.hash));
+    if (!next) return showHome();
+    enter(next);
+    if (location.hash === next.answersHash) showAnswers(); else paintQuestion();
+    scrollTo(0, 0);
   }
 
   function paintNav(current) {
@@ -101,12 +152,15 @@
     }
   }
 
-  // The hash keeps the answer list open across reloads and makes it linkable.
+  // The hash keeps the group and the answer list open across reloads and makes them linkable.
   function show(view) {
     for (const name of ["quiz", "results", "answers"]) el(name).hidden = name !== view;
-    const listing = view === "answers";
+    const listing = view === "answers", home = view === "home";
+    el("home").hidden = !home;
+    for (const name of ["layout", "overall", "toggle-answers", "crumb-topic"]) el(name).hidden = home;
+    el("title").textContent = home ? "Girişimcilik soruları" : group.title;
     el("toggle-answers").textContent = listing ? "Quize dön" : "Tüm doğru cevapları göster";
-    history.replaceState(null, "", listing ? ANSWERS_HASH : location.pathname + location.search);
+    history.replaceState(null, "", home ? location.pathname + location.search : listing ? group.answersHash : group.hash);
   }
 
   function paintQuestion() {
@@ -118,7 +172,7 @@
     el("number").textContent = index + 1;
     el("state").textContent = !answered ? "Henüz cevaplanmadı" : right ? "Doğru" : "Yanlış";
     el("grade").textContent = answered ? `1,00 üzerinden ${right ? "1,00" : "0,00"}` : "1,00 puan";
-    el("asked").textContent = `${attempts.length} denemede ${asked(q)} kez çıktı`;
+    el("asked").textContent = askedText(q);
     el("flag").textContent = state.flags[id] ? "İşareti kaldır" : "Soruyu işaretle";
     el("flag").setAttribute("aria-pressed", Boolean(state.flags[id]));
     el("stem").textContent = q.stem;
@@ -190,22 +244,25 @@
     el("results-title").focus();
   }
 
-  function answerCard(id) {
+  function answerCard(id, label) {
     const q = byId[id], card = node("article", "answer"), stem = node("h4", "stem", q.stem), list = node("ol");
-    card.id = "cevap-" + id;
     stem.lang = list.lang = q.lang;
     list.append(...q.options.map((text, i) => node("li", i === q.answer ? "is-correct" : "", text)));
     const more = node("details");
     more.append(node("summary", "", "Açıklama"), node("p", "", q.why),
       ...(q.note ? [node("p", "", "Dikkat: " + q.note)] : []), node("p", "", "Kaynak: " + q.ref));
-    card.append(node("p", "meta", `Soru ${order.indexOf(id) + 1} · ${attempts.length} denemede ${asked(q)} kez çıktı`), stem, list, more);
+    card.append(node("p", "meta", `${label} · ${askedText(q)}`), stem, list, more);
     return card;
   }
 
   // Reading the list records no answers, so quiz progress stays as it was.
   function showAnswers() {
     if (!el("answers-list").childElementCount) {
-      el("answers-list").append(...topics.flatMap((t) => [node("h3", "answers-topic", t.title), ...t.ids.map(answerCard)]));
+      el("answers-list").append(...topics.flatMap((t) => [node("h3", "answers-topic", t.title), ...t.ids.map((id) => {
+        const card = answerCard(id, `Soru ${order.indexOf(id) + 1}`);
+        card.id = "cevap-" + id;
+        return card;
+      })]));
     }
     if (narrow.matches) el("sidebar").open = false;
     show("answers");
@@ -221,6 +278,8 @@
   }
 
   function wire() {
+    addEventListener("hashchange", route);
+    el("search").addEventListener("input", search);
     el("toggle-answers").addEventListener("click", () => { if (el("answers").hidden) showAnswers(); else open(state.current); });
     el("options").addEventListener("change", () => { el("check").disabled = false; });
     el("quiz").addEventListener("submit", (event) => {
@@ -259,7 +318,7 @@
         return;
       }
       disarm();
-      state.answers = {};
+      for (const id of order) delete state.answers[id];
       open(order[0]);
     });
     el("sidebar").open = !narrow.matches;
@@ -270,10 +329,7 @@
     setup(pool);
     wire();
     el("load-status").hidden = true;
-    el("overall").hidden = false;
-    el("layout").hidden = false;
-    el("toggle-answers").hidden = false;
-    if (location.hash === ANSWERS_HASH) showAnswers(); else paintQuestion();
+    route();
   }).catch(() => {
     const link = node("a", "", "GitHub'daki sayfadan");
     link.href = `https://github.com/${REPO}/tree/main/exams/2026-2027-quiz-havuzu`;
