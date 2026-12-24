@@ -100,9 +100,15 @@
 
   function route() {
     const next = [...groups, ...chapters].find((g) => [g.hash, g.answersHash].includes(location.hash));
-    if (!next) return showHome();
-    enter(next);
-    if (location.hash === next.answersHash) showAnswers(); else paintQuestion();
+    // #q12 opens that question in its own group.
+    const id = location.hash.slice(1), home = !next && groups.find((g) => g.order.includes(id));
+    if (!next && !home) return showHome();
+    enter(next || home);
+    if (home) {
+      state.current = id;
+      history.replaceState(null, "", home.hash);
+    }
+    if (next && location.hash === next.answersHash) showAnswers(); else paintQuestion();
     scrollTo(0, 0);
   }
 
@@ -164,6 +170,7 @@
     const answered = id in state.answers, right = answered && isRight(id);
 
     show("quiz");
+    document.querySelector("main").dataset.about = `${id} · ${q.stem}`;
     el("number").textContent = index + 1;
     el("state").textContent = !answered ? "Henüz cevaplanmadı" : right ? "Doğru" : "Yanlış";
     el("asked").textContent = askedText(q);

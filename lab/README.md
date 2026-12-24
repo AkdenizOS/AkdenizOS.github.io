@@ -6,13 +6,24 @@ Interactive course pages served at `akdenizos.org/lab/`. Plain static HTML: no b
 lab/
   index.html              every course, by year
   assets/lab.css          lab components on top of assets/css/tokens.css
-  assets/lab.js           list of courses, menu, progress, quizzes, stepper, array/code views
-  <course>/index.html     redirect to the first core topic (CSE 483: home page)
-  <course>/course.js      lesson list: slug, unit, lecture, title, minutes, description, tags
-  <course>/<slug>.html    one lesson
+  assets/lab.js           list of courses, menu, search button, progress, quizzes, stepper, array/code views
+  assets/reader.js        opens a course's lessons, notes and home from its own repo
+  assets/search.js        the search dialog, loaded on first use
 ```
 
-GitHub Pages caches assets for 4 hours, so every page loads `lab.css`, `lab.js` and `course.js` with a `?v=N` query. Raise N in all pages whenever one of those files changes.
+**The course's own repo is the source of truth.** CSE 321 and CSE 483 (`inRepo: true` in `lab.js`) keep their menu, lessons and notes there and only have a reader page here:
+
+```
+<course repo>/lab/menu.json     menu: parts and their pages
+<course repo>/lab/<slug>.html   one lesson
+<course repo>/lab/arama.json    search index, written by lab/dizin.py
+lab/<course>/index.html         reader: ?konu=<slug> is a lesson, ?not=<file>.md a note, otherwise the course home
+lab/<course>/<slug>.html        redirect for shared links
+```
+
+The other courses still have their lessons here, in `<course>/course.js` (slug, unit, lecture, title, minutes, description, tags) and `<course>/<slug>.html`. Their `index.html` redirects to the first topic.
+
+GitHub Pages caches assets for 4 hours, so every page loads `lab.css`, `lab.js`, `reader.js` and `course.js` with a `?v=N` query (`search.js` takes the one of `lab.js`). Raise N in all pages whenever one of those files changes.
 
 Progress is kept in `localStorage` under `lab:<course>/<slug>/…`. No accounts, nothing leaves the browser.
 
@@ -26,49 +37,45 @@ In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, 
 
 Every page has the same shell, drawn by `lab.js`:
 
-- **Left, the menu:** the year switch at the foot, the year's courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, so a new course needs one line there. The other courses' `course.js` files load when their accordion opens.
-- **Middle, the page.** Each course opens on its first core topic; CSE 483 opens on its own home page (`<main data-home data-course="…">`).
-- **Right, "Bu sayfada":** the sections or question numbers of the open page. Under 1200 px they move into the menu, under the page's own item. Lessons fill it by themselves; another page calls `Lab.here(page, Lab.outline([{ id, title, sub }]))`.
+- **Left, the menu:** the year switch at the foot, the year's courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year. Another course's menu loads when its accordion opens.
+- **Middle, the page.**
+- **Right, "Bu sayfada":** the sections or question numbers of the open page. Under 1200 px they move into the menu, under the page's own item. Lessons and notes fill it by themselves; another page calls `Lab.here(page, Lab.outline([{ id, title, sub }]))`.
 
 Under 900 px the menu is a bar that opens over the page.
 
-By default a course's parts are the units of its `course.js`. To list more than lessons, put a menu file in the course's own repo and name it in `course.js`, together with `repo`:
-
-```js
-repo: "https://github.com/AkdenizOS/CSE-483-Entrepreneurship",
-menu: "lab.json",
-```
-
-```json
-{ "lead": "one sentence for the course home", "start": { "title": "button text", "page": "page.html" },
-  "parts": [{ "title": "Sorular", "note": "card text", "items": [{ "title": "Quiz havuzu", "page": "quiz-havuzu.html#havuz", "count": 118 }] }] }
-```
-
-`page` is relative to the course folder here. The lessons then follow as one part, "Konu dersleri". `Lab.repo("<course>")` reads any other file of that repo (`read`, `json`), and `Lab.menu()` resolves to the menu file; call both after `DOMContentLoaded`.
-
+- **Search (⌘K / Ctrl+K):** the page titles of every course, and the full text and questions of the open course when its repo has a `lab/arama.json`. The Lab page searches the text of all those courses.
+- **Katkıda bulun:** opens an issue in the course's repo with the page and its source file filled in. A page names what is on screen in `data-about` on `<main>`, as the quiz does with the open question.
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
 - **Karışık test (mixed test):** 10 random quizzes fetched from every open lesson. `practice.html?mode=mixed`. Needs a web server (fetch), not `file://`.
 - **Kendini dene özeti:** a table at the end of the page counts answered and first-try-correct quizzes per section.
 - **Past exam boxes:** `<div class="box box--exam" data-exam="<id>">` marks a past exam question placed in the section that teaches what it needs, with hints and a worked solution.
 
+## Moving a course to its own repo
+
+1. Copy `lab/README.md` and `lab/dizin.py` from [CSE-321](https://github.com/AkdenizOS/CSE-321-Statistical-Inference-and-Computation/tree/main/lab) into the course repo's `lab/`.
+2. Move each lesson to `lab/<slug>.html`: its `<style>`, `<header class="lesson-head">`, `<article class="lesson">` and `<script>`, without the page around them, plus its images. Keep the slugs, progress is stored under them. Links between lessons stay `<slug>.html`; the reader rewrites them. A script that needs the quizzes set up listens for `lab:ready` on the article.
+3. Write `lab/menu.json`, one part per unit, and any notes, slides or exams of the repo. Run `python3 lab/dizin.py` and push.
+4. Here: add `inRepo: true` to the course in `lab.js`, replace `index.html` with the reader page of CSE 321, turn the lesson pages into redirects and delete `course.js`.
+
+`Lab.repo("<course>")` reads any file of the repo's `main` branch (`read`, `json`), with jsDelivr as the fallback, so a push there needs no commit here. `Lab.menu()` resolves to the course's menu; call it after `DOMContentLoaded`.
+
 ## CSE 483 pages
 
 | Part | Page | Read from the course repo |
 |------|------|---------------------------|
-| the menu | every page | `lab.json`, generated there by `exams/olustur.py` |
 | Sorular | `quiz-havuzu.html` | `exams/2026-2027-quiz-havuzu/sorular.json`, `exams/2026-2027-ek-sorular/sorular.json` |
-| KOSGEB | `kosgeb.html`, one chapter with `?bolum=9` | `kosgeb/geleneksel/*.md`, `kosgeb/ileri/*.md` |
+| KOSGEB | `kosgeb.html?bolum=9`, a note with a second tab for its questions | `kosgeb/geleneksel/*.md`, `kosgeb/ileri/*.md` |
 | Ders videoları | `video-notlari.html` | `resources/videos/` (English), `resources/videos/tr/` (Turkish) |
-| Konu dersleri | the lessons in `course.js` | nothing, they live here |
+| Konu dersleri | the reader, `?konu=<slug>` | `lab/<slug>.html` |
 
-**The course repo is the source of truth.** Write and fix questions, KOSGEB notes and video notes in [CSE-483-Entrepreneurship](https://github.com/AkdenizOS/CSE-483-Entrepreneurship), never here. The pages read its `main` branch at page load, with jsDelivr as the fallback, so a push there needs no commit here. Only the interactive lessons are kept in this repo, because their animations depend on `lab.js`.
+`exams/olustur.py` there writes `lab/menu.json` and the search index from the questions, chapters and video pages.
 
-- **Sorular:** the quiz pool holds only questions known to have appeared in a quiz; extra questions stay in their own groups below it. `#kosgeb-09` opens all questions of one chapter, the second tab of that chapter's note. Progress is stored by question id, so it survives a question moving to the pool.
+- **Sorular:** the quiz pool holds only questions known to have appeared in a quiz; extra questions stay in their own groups below it. `#kosgeb-09` opens all questions of one chapter, the second tab of that chapter's note, and `#q12` one question. Progress is stored by question id, so it survives a question moving to the pool.
 - **`kosgeb-*.html`:** redirects for shared links to the chapter in `kosgeb.html`.
 
 ## Writing a lesson
 
-Copy `cse-301/asymptotics.html` and keep its head, navbar, `toc` menu, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
+For a course that keeps its lessons in its own repo, copy a lesson from that repo's `lab/` and add it to `menu.json`. For the others, copy `cse-301/asymptotics.html` and keep its head, navbar, `toc` menu, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
 
 ### Teaching and visual style
 

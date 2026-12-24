@@ -5,7 +5,6 @@ window.LAB_COURSES = window.LAB_COURSES || {};
 window.LAB_COURSES["cse-427"] = {
   code: "CSE 427",
   title: "Wireless Sensor Networks",
-  repo: "https://github.com/AkdenizOS/CSE-427-Wireless-Sensor-Networks",
   // Optional countdown on the course page; it hides itself once the date has passed.
   exam: { name: "Vize", label: "4 Kas 09:00", date: "2026-11-04T09:00:00+03:00" },
   lessons: [

@@ -5,7 +5,6 @@ window.LAB_COURSES = window.LAB_COURSES || {};
 window.LAB_COURSES["cse-481"] = {
   code: "CSE 481",
   title: "Engineering Economics",
-  repo: "https://github.com/AkdenizOS/CSE-481-Engineering-Economics",
   // Optional countdown on the course page; it hides itself once the date has passed.
   exam: { name: "Vize", label: "3 Kas 13:30 · teyit et", date: "2026-11-03T13:30:00+03:00" },
   lessons: [

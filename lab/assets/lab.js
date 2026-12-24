@@ -168,7 +168,7 @@
   /* ── Practice page: review queue and mixed test ── */
   async function initPractice(root) {
     const course = root.dataset.course;
-    const m = (window.LAB_COURSES || {})[course];
+    await menuReady;
     const mode = new URLSearchParams(location.search).get("mode") === "mixed" ? "mixed" : "queue";
     const list = root.querySelector("[data-practice-list]");
     const head = root.querySelector("[data-practice-head]");
@@ -177,7 +177,7 @@
       items.forEach((it, k) => {
         const wrap = document.createElement("div");
         wrap.className = "practice-item";
-        wrap.innerHTML = `<div class="src">${k + 1}. ${esc(it.title)} · <a href="${it.slug}.html">derse git</a></div>${it.html}`;
+        wrap.innerHTML = `<div class="src">${k + 1}. ${esc(it.title)} · <a href="${pageOf(course, it)}">derse git</a></div>${it.html}`;
         list.appendChild(wrap);
         const q = wrap.querySelector(".quiz");
         initQuiz(q, course, it.slug, { html: it.html, title: it.title });
@@ -209,9 +209,9 @@
     list.innerHTML = '<p class="src">Sorular yükleniyor…</p>';
     const pool = [];
     const parser = new DOMParser();
-    await Promise.all(m.lessons.filter((l) => l.status !== "soon").map(async (l) => {
+    await Promise.all(lessonsOf(course).map(async (l) => {
       try {
-        const html = await (await fetch(`${l.slug}.html`)).text();
+        const html = courseOf(course).inRepo ? (await repo(course).read(`lab/${l.slug}.html`)).text : await (await fetch(`${l.slug}.html`)).text();
         const doc = parser.parseFromString(html, "text/html");
         doc.querySelectorAll("article.lesson .quiz").forEach((q) => { if (q.id) pool.push({ slug: l.slug, id: q.id, title: l.title, html: q.outerHTML }); });
       } catch (e) { /* offline: skip that lesson */ }
@@ -231,7 +231,7 @@
      jsDelivr covers GitHub's per-IP rate limit, which a whole class on the campus network can hit;
      its copy can lag by hours. */
   function repo(course) {
-    const name = window.LAB_COURSES[course].repo.replace("https://github.com/", "");
+    const name = `AkdenizOS/${courseOf(course).repo}`;
     const hosts = [`https://raw.githubusercontent.com/${name}/main/`, `https://cdn.jsdelivr.net/gh/${name}@main/`];
     // Resolves to the file's text and the address of the host that answered.
     async function read(file) {
@@ -247,19 +247,22 @@
     return { page: `https://github.com/${name}/blob/main/`, read, json: async (file) => JSON.parse((await read(file)).text) };
   }
 
-  /* ── The lab's courses: the one list behind the menu and the Lab page. The first digit of the code is the year. ── */
+  /* ── The lab's courses: the one list behind the menu and the Lab page. The first digit of the code is the year.
+     repo is the course's repository; inRepo: its lab/ folder holds the menu and the lessons. Otherwise they are here, in <course>/course.js. ── */
   const COURSES = [
-    { slug: "cse-301", title: "Algorithms", desc: "Algoritma analizi, sıralama, veri yapıları, graf algoritmaları, dinamik programlama ve greedy." },
-    { slug: "cse-321", title: "Statistical Inference and Computation", desc: "Sampling distribution, hypothesis test, confidence interval, iki sample, ANOVA, regression, nonparametric." },
-    { slug: "cse-413", title: "Optimization Theory and Applications", desc: "Modelleme, gradient ve Hessian, LP ve simplex, duality, sensitivity, gradient descent, Newton, KKT." },
-    { slug: "cse-427", title: "Wireless Sensor Networks", desc: "Radio propagation, link metric'leri, energy, MAC protokolleri, TSCH, 6LoWPAN ve RPL." },
-    { slug: "cse-435", title: "Formal Languages and Automata", desc: "DFA, NFA, regular expression, pumping lemma, CFG, PDA ve CFL pumping lemma." },
-    { slug: "cse-481", title: "Engineering Economics", desc: "Nakit akışı, faiz, ekonomik alternatifler, piyasa verisi ve dönem projesi." },
-    { slug: "cse-483", title: "Entrepreneurship", desc: "Fırsat, customer discovery, feasibility, pazarlama, finans planı, iş modeli ve KOSGEB eğitimi." },
-    { slug: "cse-491", title: "Senior Design Project I", desc: "Proje süreci, danışman toplantıları, proposal, requirements, design, ara rapor, test ve final teslimi." },
+    { slug: "cse-301", repo: "CSE-301-Algorithms", title: "Algorithms", desc: "Algoritma analizi, sıralama, veri yapıları, graf algoritmaları, dinamik programlama ve greedy." },
+    { slug: "cse-321", repo: "CSE-321-Statistical-Inference-and-Computation", inRepo: true, title: "Statistical Inference and Computation", desc: "Sampling distribution, hypothesis test, confidence interval, iki sample, ANOVA, regression, nonparametric." },
+    { slug: "cse-413", repo: "CSE-413-Optimization-Theory-and-Applications", title: "Optimization Theory and Applications", desc: "Modelleme, gradient ve Hessian, LP ve simplex, duality, sensitivity, gradient descent, Newton, KKT." },
+    { slug: "cse-427", repo: "CSE-427-Wireless-Sensor-Networks", title: "Wireless Sensor Networks", desc: "Radio propagation, link metric'leri, energy, MAC protokolleri, TSCH, 6LoWPAN ve RPL." },
+    { slug: "cse-435", repo: "CSE-435-Formal-Languages-and-Automata", title: "Formal Languages and Automata", desc: "DFA, NFA, regular expression, pumping lemma, CFG, PDA ve CFL pumping lemma." },
+    { slug: "cse-481", repo: "CSE-481-Engineering-Economics", title: "Engineering Economics", desc: "Nakit akışı, faiz, ekonomik alternatifler, piyasa verisi ve dönem projesi." },
+    { slug: "cse-483", repo: "CSE-483-Entrepreneurship", inRepo: true, title: "Entrepreneurship", desc: "Fırsat, customer discovery, feasibility, pazarlama, finans planı, iş modeli ve KOSGEB eğitimi." },
+    { slug: "cse-491", repo: "CSE-491-Senior-Design-Project-I", title: "Senior Design Project I", desc: "Proje süreci, danışman toplantıları, proposal, requirements, design, ara rapor, test ve final teslimi." },
   ];
   const YEARS = ["1", "2", "3", "4"];
   const LAB = new URL("../", document.currentScript.src).href;
+  const VERSION = new URL(document.currentScript.src).search;
+  const courseOf = (course) => COURSES.find((c) => c.slug === course);
   const codeOf = (course) => course.replace("-", " ").toUpperCase();
   const yearOf = (course) => course.match(/\d/)[0];
   const inYear = (year) => COURSES.filter((c) => yearOf(c.slug) === year);
@@ -267,30 +270,38 @@
   /* ── Menu on the left: a year switch, the year's courses, their parts and items; contents of the open page on the right ──
      The page hands its contents (sections, question numbers) to Lab.here. Where there is no room for the
      right column they go under the page's own item in the menu.
-     The lessons in course.js form one part per unit. A course with `menu: "<file in its repo>"` gets the
-     parts of that file first, and its lessons as a single part. */
-  const menu = { year: null, course: null, parts: new Map(), href: null, inside: null };
+     data maps a course to { lead, start, parts: [{ title, note, items }] }. An item is a lesson { slug, title },
+     a file of the course's repo { title, file } or a page of the lab { title, page }. */
+  const menu = { year: null, course: null, data: new Map(), href: null, inside: null };
   const wide = window.matchMedia("(min-width: 1200px)");
   let menuReady;
 
-  function lessonParts(manifest) {
-    const lessons = manifest.lessons.filter((l) => l.status !== "soon");
-    const item = (l) => ({ title: l.title, page: `${l.slug}.html` });
-    if (manifest.menu) return [{ title: "Konu dersleri", note: `Haftalık konuların etkileşimli anlatımı, ${lessons.length} ders`, items: lessons.map(item) }];
+  // The address of an item: Markdown opens in the lab, other files on GitHub.
+  function pageOf(course, it) {
+    if (it.file && !it.page && !it.file.endsWith(".md")) return repo(course).page + it.file;
+    const page = it.page || (it.file ? `?not=${it.file}` : courseOf(course).inRepo ? `?konu=${it.slug}` : `${it.slug}.html`);
+    return new URL(page, `${LAB}${course}/`).href;
+  }
+  const lessonsOf = (course) => menu.data.get(course).parts.flatMap((p) => p.items).filter((it) => it.slug);
+
+  // course.js lists lessons; each unit is one part.
+  function unitParts(lessons) {
     const units = new Map();
-    lessons.forEach((l) => {
+    lessons.filter((l) => l.status !== "soon").forEach((l) => {
       if (!units.has(l.unit)) units.set(l.unit, []);
-      units.get(l.unit).push(item(l));
+      units.get(l.unit).push(l);
     });
     return Array.from(units, ([title, items]) => ({ title, items }));
   }
 
-  const partsHtml = (course) => menu.parts.get(course).map((part) =>
-    `<details class="toc__part" name="toc-part-${course}"><summary>${esc(part.title)}</summary><ul>${part.items.map((it) =>
-      `<li><a href="${esc(`${LAB}${course}/${it.page}`)}"><span>${esc(it.title)}</span>${it.count ? `<small>${it.count}</small>` : ""}</a></li>`).join("")}</ul></details>`).join("");
+  const partsHtml = (course) => menu.data.get(course).parts.map((part) =>
+    `<details class="toc__part" name="toc-part-${course}"><summary>${esc(part.title)}</summary><ul>${part.items.map((it) => {
+      const href = pageOf(course, it), outside = !href.startsWith(LAB);
+      return `<li><a href="${esc(href)}"${outside ? ' target="_blank" rel="noopener noreferrer"' : ""}><span>${esc(it.title)}</span>${it.count || outside ? `<small>${it.count || "↗"}</small>` : ""}</a></li>`;
+    }).join("")}</ul></details>`).join("");
 
-  function drawCourse(course, parts) {
-    menu.parts.set(course, parts);
+  function drawCourse(course, data) {
+    menu.data.set(course, data);
     const body = document.querySelector(`.toc__course[data-slug="${course}"] > div`);
     if (!body) return;
     body.innerHTML = partsHtml(course);
@@ -302,13 +313,12 @@
     menu.year = year;
     const nav = document.getElementById("toc-list");
     nav.innerHTML = inYear(year).map(({ slug, title }) =>
-      `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span><small>${codeOf(slug)}</small>${esc(title)}</span></summary><div>${menu.parts.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
+      `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span><small>${codeOf(slug)}</small>${esc(title)}</span></summary><div>${menu.data.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
       || `<p class="toc__note">${year}. sınıf dersleri henüz labda yok. Notlar için <a href="${LAB}../repos.html">depolara bak</a>.</p>`;
     nav.querySelectorAll(".toc__course").forEach((box) => box.addEventListener("toggle", () => {
-      const course = box.dataset.slug;
-      if (!box.open || menu.parts.has(course)) return;
-      loadManifest(course).then(() => loadCourse(course)).catch(() => {
-        if (!menu.parts.has(course)) box.querySelector("div").innerHTML = '<p class="toc__note">Ders yüklenemedi. Bağlantını kontrol edip sayfayı yenile.</p>';
+      if (!box.open) return;
+      loadCourse(box.dataset.slug).catch(() => {
+        box.querySelector("div").innerHTML = '<p class="toc__note">Ders yüklenemedi. Bağlantını kontrol edip sayfayı yenile.</p>';
       });
     }));
     renderMath(nav);
@@ -385,7 +395,7 @@
 
   // Tells the menu which item is open and what to show under it.
   function here(page, inside) {
-    const href = new URL(page, location.href).href;
+    const href = new URL(page, `${LAB}${menu.course}/`).href;
     const moved = href !== menu.href;
     menu.href = href;
     menu.inside = inside || null;
@@ -426,7 +436,7 @@
     return list;
   }
 
-  // The open page brings its own course.js; the other courses' files load when their accordion opens.
+  // course.js: the open page brings its own, another course's loads when it is needed.
   function loadManifest(course) {
     if ((window.LAB_COURSES || {})[course]) return Promise.resolve();
     return new Promise((resolve, reject) => {
@@ -438,26 +448,35 @@
     });
   }
 
-  // Draws a course's parts and resolves to its repo's menu file.
+  // Draws a course in the menu and resolves to its data. Asked once per page.
+  const loading = new Map();
   function loadCourse(course) {
-    const manifest = window.LAB_COURSES[course], lessons = lessonParts(manifest);
-    if (!manifest.menu) {
-      drawCourse(course, lessons);
-      return Promise.resolve({ parts: [] });
+    if (!loading.has(course)) {
+      const task = courseOf(course).inRepo ? loadFromRepo(course) : loadFromLab(course);
+      loading.set(course, task);
+      task.catch(() => loading.delete(course));
     }
+    return loading.get(course);
+  }
+  async function loadFromLab(course) {
+    if (!(window.LAB_COURSES || {})[course]) await loadManifest(course);
+    drawCourse(course, { parts: unitParts(window.LAB_COURSES[course].lessons) });
+    return menu.data.get(course);
+  }
+  async function loadFromRepo(course) {
     // The last known menu shows at once; the repo's copy replaces it when it differs.
     const known = store.get(`${course}/menu`, null);
-    if (known) drawCourse(course, [...known.parts, ...lessons]);
-    return repo(course).json(manifest.menu).then((fresh) => {
-      if (JSON.stringify(fresh) === JSON.stringify(known)) return fresh;
-      store.set(`${course}/menu`, fresh);
-      drawCourse(course, [...fresh.parts, ...lessons]);
-      return fresh;
-    }).catch((e) => {
-      if (known) return known;
-      drawCourse(course, lessons);
-      throw e;
-    });
+    if (known) drawCourse(course, known);
+    try {
+      const fresh = await repo(course).json("lab/menu.json");
+      if (JSON.stringify(fresh) !== JSON.stringify(known)) {
+        store.set(`${course}/menu`, fresh);
+        drawCourse(course, fresh);
+      }
+    } catch (e) {
+      if (!known) throw e;
+    }
+    return menu.data.get(course);
   }
 
   // course is empty on the Lab page, which opens the year chosen last.
@@ -491,21 +510,84 @@
 
   /* ── Course home: one card per part of the menu ── */
   function initHome(root) {
-    const manifest = window.LAB_COURSES[root.dataset.course];
-    const draw = (file) => {
-      const cards = [...file.parts, ...lessonParts(manifest)].map((p) =>
-        `<a class="home-card" href="${esc(p.items[0].page)}"><h2>${esc(p.title)}</h2><p>${esc(p.note || "")}</p></a>`).join("");
-      root.innerHTML = `<header class="home-head"><h1>${esc(manifest.title)}</h1>${file.lead ? `<p>${esc(file.lead)}</p>` : ""}
-        ${file.start ? `<a class="btn btn--accent" href="${esc(file.start.page)}">${esc(file.start.title)}</a>` : ""}</header><div class="home-cards">${cards}</div>`;
+    const course = menu.course, { lead, start, parts } = menu.data.get(course);
+    const cards = parts.map((p, k) => {
+      const href = pageOf(course, p.items[0]), body = `<h2>${esc(p.title)}</h2><p>${esc(p.note || "")}</p>`;
+      // A part whose files are on GitHub opens in the menu instead.
+      return href.startsWith(LAB) ? `<a class="home-card" href="${esc(href)}">${body}</a>` : `<button type="button" class="home-card" data-part="${k}">${body}</button>`;
+    }).join("");
+    root.innerHTML = `<header class="home-head"><h1>${esc(courseOf(course).title)}</h1>${lead ? `<p>${esc(lead)}</p>` : ""}
+      ${start ? `<a class="btn btn--accent" href="${esc(pageOf(course, start))}">${esc(start.title)}</a>` : ""}</header><div class="home-cards">${cards}</div>`;
+    root.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      drawYear(yearOf(course));
+      document.querySelector(".toc > details").open = true;
+      const part = document.querySelectorAll(`.toc__course[data-slug="${course}"] .toc__part`)[b.dataset.part];
+      part.open = true;
+      part.querySelector("summary").focus();
+    }));
+  }
+
+  /* ── "Katkıda bulun": opens an issue in the course's repo, with the page and its source file filled in ──
+     A page can name what is on screen in data-about on <main>, as the quiz does with the open question. */
+  function initContribute(course) {
+    const crumbs = document.querySelector(".lab-crumbs");
+    if (!crumbs) return;
+    const a = document.createElement("a");
+    a.className = "btn btn--sm contribute";
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.textContent = "Katkıda bulun";
+    a.title = "Hata bildir ya da öneri yaz: ders reposunda bir issue açılır";
+    const base = `https://github.com/AkdenizOS/${courseOf(course).repo}/issues/new`;
+    a.href = base;
+    const fill = () => {
+      const item = menu.data.get(course)?.parts.flatMap((p) => p.items).find((it) => pageOf(course, it) === menu.href);
+      const file = item && (item.file || (courseOf(course).inRepo && item.slug && `lab/${item.slug}.html`));
+      const about = document.querySelector("main")?.dataset.about;
+      const name = (item?.title || document.title.split(" · ")[0]);
+      const body = [`**Sayfa:** [${name}](${location.href})`, about && `**Soru:** ${about}`, file && `**Kaynak dosya:** ${repo(course).page}${file}`, "", "**Ne yanlış ya da eksik?**", "", ""]
+        .filter((line) => typeof line === "string").join("\n");
+      a.href = `${base}?${new URLSearchParams({ title: `${name}: `, body })}`;
     };
-    menuReady.then(draw, () => draw({ parts: [] }));
+    for (const type of ["pointerdown", "focus"]) a.addEventListener(type, fill);
+    crumbs.append(a);
+  }
+
+  /* ── Search: ⌘K or Ctrl+K. The dialog and its index load on first use. ── */
+  function initSearch() {
+    const nav = document.querySelector(".navbar__inner");
+    if (!nav) return;
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "search-button";
+    b.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><span>Ara</span><kbd>${mac ? "⌘K" : "Ctrl K"}</kbd>`;
+    b.setAttribute("aria-label", "Ara");
+    b.setAttribute("aria-keyshortcuts", mac ? "Meta+K" : "Control+K");
+    let script;
+    const open = () => {
+      if (Lab.openSearch) return Lab.openSearch();
+      if (script) return;
+      script = document.createElement("script");
+      script.src = `${LAB}assets/search.js${VERSION}`;
+      script.onload = () => Lab.openSearch();
+      script.onerror = () => { script.remove(); script = null; };
+      document.head.append(script);
+    };
+    b.addEventListener("click", open);
+    document.addEventListener("keydown", (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k") return;
+      e.preventDefault();
+      open();
+    });
+    nav.append(b);
   }
 
   /* ── Lesson page ── */
   function initLesson(article) {
     const course = article.dataset.course;
     const slug = article.dataset.lesson;
-    const manifest = (window.LAB_COURSES || {})[course];
     const doneKey = `${course}/${slug}/done`;
     const done = new Set(store.get(doneKey, []));
     const secs = Array.from(article.querySelectorAll("section.lsec"));
@@ -541,16 +623,16 @@
     article.querySelectorAll(".quiz").forEach((q) => initQuiz(q, course, slug));
 
     // previous / next lesson
-    if (manifest) {
-      const list = manifest.lessons.filter((l) => l.status !== "soon");
-      here(`${slug}.html`, outline(secs.map((sec) => ({ id: sec.id, title: (sec.querySelector("h2") || sec).textContent.trim() }))));
+    if (menu.data.has(course)) {
+      const list = lessonsOf(course);
+      here(pageOf(course, { slug }), outline(secs.map((sec) => ({ id: sec.id, title: (sec.querySelector("h2") || sec).textContent.trim() }))));
       const idx = list.findIndex((l) => l.slug === slug);
       const foot = document.querySelector(".lesson-foot");
       if (foot && idx !== -1) {
         const prev = list[idx - 1], next = list[idx + 1];
         foot.innerHTML =
-          (prev ? `<a class="btn" href="${prev.slug}.html">◀ ${esc(prev.title)}</a>` : `<a class="btn" href="./">◀ Ders sayfası</a>`) +
-          (next ? `<a class="btn btn--accent" href="${next.slug}.html">${esc(next.title)} ▶</a>` : `<a class="btn btn--accent" href="./">Ders sayfası ▶</a>`);
+          (prev ? `<a class="btn" href="${pageOf(course, prev)}">◀ ${esc(prev.title)}</a>` : `<a class="btn" href="./">◀ Ders sayfası</a>`) +
+          (next ? `<a class="btn btn--accent" href="${pageOf(course, next)}">${esc(next.title)} ▶</a>` : `<a class="btn btn--accent" href="./">Ders sayfası ▶</a>`);
       }
     }
     paint();
@@ -618,17 +700,20 @@
     if (nav) nav.appendChild(btn);
   }
 
-  // menu() resolves to the course's menu file.
-  window.Lab = { stepper, arrayView, codeView, renderMath, store, repo, here, outline, menu: () => menuReady };
+  // menu() resolves to the course's data once the page has loaded.
+  const Lab = window.Lab = {
+    stepper, arrayView, codeView, renderMath, store, repo, here, outline, pageOf, codeOf, loadCourse, initLesson, initHome,
+    COURSES, menu: () => menuReady, course: () => menu.course,
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
+    initSearch();
     initTheme();
     const page = document.querySelector("[data-course]");
     const catalog = document.querySelector("[data-catalog]");
     if (page || catalog) initMenu(page?.dataset.course);
     if (catalog) initCatalog(catalog);
-    const home = document.querySelector("[data-home]");
-    if (home) initHome(home);
+    if (page) initContribute(page.dataset.course);
     const article = document.querySelector("article.lesson[data-lesson]");
     if (article) initLesson(article);
     const practice = document.querySelector("[data-practice]");

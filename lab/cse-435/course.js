@@ -5,7 +5,6 @@ window.LAB_COURSES = window.LAB_COURSES || {};
 window.LAB_COURSES["cse-435"] = {
   code: "CSE 435",
   title: "Formal Languages and Automata",
-  repo: "https://github.com/AkdenizOS/CSE-435-Formal-Languages-and-Automata-",
   // Optional countdown on the course page; it hides itself once the date has passed.
   exam: { name: "Vize", label: "6 Kas 09:00", date: "2026-11-06T09:00:00+03:00" },
   lessons: [

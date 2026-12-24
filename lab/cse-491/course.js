@@ -5,7 +5,6 @@ window.LAB_COURSES = window.LAB_COURSES || {};
 window.LAB_COURSES["cse-491"] = {
   code: "CSE 491",
   title: "Senior Design Project I",
-  repo: "https://github.com/AkdenizOS/CSE-491-Senior-Design-Project-I",
   lessons: [
     { slug: "process", unit: "Dersin düzeni", lecture: "Week 1", title: "Dersin işleyişi: grup, danışman, not dağılımı, deadline'lar", min: 48, sections: 11, status: "open",
       desc: "Grup ve konu kaydı, kime hangi kanaldan yazılır, 20/20/20/40 not dağılımı, bireysel not, yedi evaluation criteria ve 15 haftalık plan.", tags: ["Syllabus"] },
