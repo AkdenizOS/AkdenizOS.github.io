@@ -9,6 +9,7 @@
     `https://raw.githubusercontent.com/${REPO}/main/${FILE}`,
     `https://cdn.jsdelivr.net/gh/${REPO}@main/${FILE}`,
   ];
+  const ANSWERS_HASH = "#cevaplar";
   const STORE = "lab:cse-483/quiz-havuzu/state";
   const narrow = matchMedia("(max-width: 860px)");
   const el = (id) => document.getElementById(id);
@@ -81,7 +82,7 @@
       const jumps = node("div", "jumps");
       t.ids.forEach((id) => {
         const n = ++number;
-        const b = button("jump", n, () => open(id));
+        const b = button("jump", n, () => go(id));
         const answered = id in state.answers;
         if (answered) b.classList.add(isRight(id) ? "is-correct" : "is-wrong");
         if (state.flags[id]) b.classList.add("is-flagged");
@@ -89,7 +90,7 @@
         if (id === current) b.setAttribute("aria-current", "step");
         jumps.append(b);
       });
-      return [button("topic", t.title, () => open(t.ids.find((id) => !(id in state.answers)) || t.ids[0])), jumps];
+      return [button("topic", t.title, () => go(el("answers").hidden && t.ids.find((id) => !(id in state.answers)) || t.ids[0])), jumps];
     }));
 
     const active = el("topics").querySelector("[aria-current]");
@@ -99,12 +100,19 @@
     }
   }
 
+  // The hash keeps the answer list open across reloads and makes it linkable.
+  function show(view) {
+    for (const name of ["quiz", "results", "answers"]) el(name).hidden = name !== view;
+    const listing = view === "answers";
+    el("toggle-answers").textContent = listing ? "Quize dön" : "Tüm doğru cevapları göster";
+    history.replaceState(null, "", listing ? ANSWERS_HASH : location.pathname + location.search);
+  }
+
   function paintQuestion() {
     const id = state.current, q = byId[id], index = order.indexOf(id);
     const answered = id in state.answers, right = answered && isRight(id);
 
-    el("quiz").hidden = false;
-    el("results").hidden = true;
+    show("quiz");
     el("topic-title").textContent = topics.find((t) => t.ids.includes(id)).title;
     el("number").textContent = index + 1;
     el("state").textContent = !answered ? "Henüz cevaplanmadı" : right ? "Doğru" : "Yanlış";
@@ -175,14 +183,44 @@
       return tr;
     }));
     if (narrow.matches) el("sidebar").open = false;
-    el("quiz").hidden = true;
-    el("results").hidden = false;
+    show("results");
     el("topic-title").textContent = "Sonuçlar";
     paintNav(null);
     el("results-title").focus();
   }
 
+  function answerCard(id) {
+    const q = byId[id], card = node("article", "answer"), stem = node("h4", "stem", q.stem), list = node("ol");
+    card.id = "cevap-" + id;
+    stem.lang = list.lang = q.lang;
+    list.append(...q.options.map((text, i) => node("li", i === q.answer ? "is-correct" : "", text)));
+    const more = node("details");
+    more.append(node("summary", "", "Açıklama"), node("p", "", q.why),
+      ...(q.note ? [node("p", "", "Dikkat: " + q.note)] : []), node("p", "", "Kaynak: " + q.ref));
+    card.append(node("p", "meta", `Soru ${order.indexOf(id) + 1} · ${attempts.length} denemede ${asked(q)} kez çıktı`), stem, list, more);
+    return card;
+  }
+
+  // Reading the list records no answers, so quiz progress stays as it was.
+  function showAnswers() {
+    if (!el("answers-list").childElementCount) {
+      el("answers-list").append(...topics.flatMap((t) => [node("h3", "answers-topic", t.title), ...t.ids.map(answerCard)]));
+    }
+    if (narrow.matches) el("sidebar").open = false;
+    show("answers");
+    el("topic-title").textContent = "Tüm doğru cevaplar";
+    paintNav(null);
+    el("answers-title").focus({ preventScroll: true });
+  }
+
+  function go(id) {
+    if (el("answers").hidden) return open(id);
+    if (narrow.matches) el("sidebar").open = false;
+    el("cevap-" + id).scrollIntoView({ block: "start" });
+  }
+
   function wire() {
+    el("toggle-answers").addEventListener("click", () => { if (el("answers").hidden) showAnswers(); else open(state.current); });
     el("options").addEventListener("change", () => { el("check").disabled = false; });
     el("quiz").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -233,7 +271,8 @@
     el("load-status").hidden = true;
     el("overall").hidden = false;
     el("layout").hidden = false;
-    paintQuestion();
+    el("toggle-answers").hidden = false;
+    if (location.hash === ANSWERS_HASH) showAnswers(); else paintQuestion();
   }).catch(() => {
     const link = node("a", "", "GitHub'daki sayfadan");
     link.href = `https://github.com/${REPO}/tree/main/exams/2026-2027-quiz-havuzu`;
