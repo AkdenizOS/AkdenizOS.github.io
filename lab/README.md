@@ -32,6 +32,10 @@ Each course opens on its first core topic. The desktop sidebar and mobile topic 
 - **Kendini dene özeti:** a table at the end of the page counts answered and first-try-correct quizzes per section.
 - **Past exam boxes:** `<div class="box box--exam" data-exam="<id>">` marks a past exam question placed in the section that teaches what it needs, with hints and a worked solution.
 
+## Quiz pool page (CSE 483)
+
+`cse-483/quiz-havuzu.html` looks like a Moodle attempt and uses its own CSS and JS instead of `lab.css` and `lab.js`. It reads its questions at page load from `exams/2026-2027-quiz-havuzu/sorular.json` on the `main` branch of the course repo, with jsDelivr as the fallback. Add or fix questions there; this repo needs no commit.
+
 ## Writing a lesson
 
 Copy `cse-301/asymptotics.html` and keep its head, navbar, course topic sidebar, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
