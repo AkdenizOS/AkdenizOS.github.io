@@ -36,6 +36,8 @@ Each course opens on its first core topic. The desktop sidebar and mobile topic 
 
 `cse-483/quiz-havuzu.html` looks like a Moodle attempt and uses its own CSS and JS instead of `lab.css` and `lab.js`. It reads its questions at page load from `exams/2026-2027-quiz-havuzu/sorular.json` on the `main` branch of the course repo, with jsDelivr as the fallback. Add or fix questions there; this repo needs no commit.
 
+The "Finalde çıkma ihtimali" bar and the navigation tint are computed on the page from the attempts in that file: questions drawn per video divided by the video's pool, and for KOSGEB the shared quota divided by a Chao1 estimate of the pool, weighted by how often the chapter came up (shrunk towards the average). It assumes the final is drawn like the attempts.
+
 ## Writing a lesson
 
 Copy `cse-301/asymptotics.html` and keep its head, navbar, course topic sidebar, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
