@@ -9,6 +9,7 @@ lab/
   assets/lab.js           list of courses, menu, search button, progress, quizzes, stepper, array/code views
   assets/reader.js        opens a course's lessons, notes and home from its own repo
   assets/search.js        the search dialog, loaded on first use
+../assets/js/search-data.js   every repo of the organisation: the courses without lessons link to theirs
 ```
 
 **The course's own repo is the source of truth.** A course keeps its menu, lessons and notes there and only has a reader page here:
@@ -37,13 +38,13 @@ In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, 
 
 Every page has the same shell, drawn by `lab.js`:
 
-- **Left, the menu:** the year and program (CSE / AI) switches at the foot, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens.
+- **Left, the menu:** the year and program (CSE / AI) switches at the foot, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens. Courses without lessons link to their repos on GitHub, those with an empty repo under "Henüz boş"; add a repo or clear its `empty` flag in `assets/js/search-data.js`.
 - **Middle, the page.**
 - **Right, "Bu sayfada":** the sections or question numbers of the open page. Under 1200 px they move into the menu, under the page's own item. Lessons and notes fill it by themselves; another page calls `Lab.here(page, Lab.outline([{ id, title, sub }]))`.
 
 Under 900 px the menu is a bar that opens over the page.
 
-- **Search (⌘K / Ctrl+K):** the page titles of every course, and the full text and questions of the open course from its `lab/arama.json`. The Lab page searches the text of every course.
+- **Search (⌘K / Ctrl+K):** the page titles of every course, the repo names, and the full text and questions of the open course from its `lab/arama.json`. The Lab page searches the text of every course.
 - **Katkıda bulun:** a button in the bar of every course page. It opens an issue in the course's repo with the page and its source file filled in. A page names what is on screen in `data-about` on `<main>`, as the quiz does with the open question.
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
 - **Karışık test (mixed test):** 10 random quizzes fetched from every open lesson. `practice.html?mode=mixed`. Needs a web server (fetch), not `file://`.
@@ -53,7 +54,7 @@ Under 900 px the menu is a bar that opens over the page.
 ## Adding a course
 
 1. Copy `lab/README.md` and `lab/dizin.py` from [CSE-321](https://github.com/AkdenizOS/CSE-321-Statistical-Inference-and-Computation/tree/main/lab) into the course repo's `lab/`. Write the lessons as `lab/<slug>.html` and the menu as `lab/menu.json`, run `python3 lab/dizin.py` and push.
-2. Here: add the course to `COURSES` in `lab.js` and copy `index.html` and `practice.html` of CSE 321 into `lab/<course>/`.
+2. Here: add the course to `COURSES` (its repo link gives way to it) in `lab.js` and copy `index.html` and `practice.html` of CSE 321 into `lab/<course>/`.
 
 A lesson file holds only its `<style>`, `<header class="lesson-head">`, `<article class="lesson">` and `<script>`, plus its images beside it. Its slug never changes, because progress is stored under it. Links between lessons are `<slug>.html`; the reader rewrites them. A script that needs the quizzes set up listens for `lab:ready` on the article.
 

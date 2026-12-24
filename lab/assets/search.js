@@ -1,4 +1,4 @@
-/* The search dialog (⌘K). It looks in the titles of every course's pages, and in the full text and questions of the
+/* The search dialog (⌘K). It looks in the titles of every course's pages, in the repo names, and in the full text and questions of the
    open course, from the lab/arama.json of its repo; the Lab page searches the text of every such course. */
 (() => {
   "use strict";
@@ -15,9 +15,10 @@
   const entries = [];
   let pending = 0, failed = false;
 
-  const add = (course, kind, title, where, href, text) => {
-    const body = clean(text);
-    entries.push({ course, kind, title: clean(title), where, href, body, foldedTitle: fold(clean(title)), folded: fold(`${clean(title)} ${where} ${body}`) });
+  // code: for a course itself, so that "cse 201", "cse-201" and "cse201" find it.
+  const add = (course, kind, title, where, href, text, code = "") => {
+    const body = clean(text), name = `${clean(title)} ${code} ${code.replace("-", "")}`;
+    entries.push({ course, kind, title: clean(title), where, href, body, foldedTitle: fold(name), folded: fold(`${name} ${where} ${body}`) });
   };
 
   const node = (tag, className, ...children) => {
@@ -116,7 +117,7 @@
     task.catch(() => { failed = true; }).finally(() => { pending--; search(); });
   };
   for (const c of Lab.COURSES) {
-    add(c.slug, 0, c.title, "Ders", new URL(`../${c.slug}/`, document.currentScript.src).href, c.desc);
+    add(c.slug, 0, c.title, "Ders", new URL(`../${c.slug}/`, document.currentScript.src).href, c.desc, c.slug);
     track(Lab.loadCourse(c.slug).then(({ parts }) => parts.forEach((p) => p.items.forEach((it) =>
       add(c.slug, 0, it.title, p.title, Lab.pageOf(c.slug, it), it.desc || "")))));
     if (!Lab.course() || Lab.course() === c.slug) {
@@ -124,6 +125,8 @@
         add(c.slug, page === "Soru" ? 2 : 1, title, page, Lab.pageOf(c.slug, { page: address }), text))));
     }
   }
+
+  for (const r of Lab.REPOS) add(r.code.toLowerCase(), 0, r.name, r.year ? `Ders reposu${r.empty ? ", henüz boş" : ""}` : "GitHub", r.url, r.alias, r.year ? r.code : "");
 
   Lab.openSearch = () => {
     if (dialog.open) return dialog.close();

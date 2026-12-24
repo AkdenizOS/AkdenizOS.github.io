@@ -4,11 +4,8 @@
    A course repository can exist and still be empty, which is the
    least useful thing the index can do to someone: promise material
    and deliver a blank page. This reads repository sizes from the
-   org listing and turns that into two things —
-
-     · on contribute.html, the list of courses with nothing in them,
-       which is the most concrete answer to "what can I do?"
-     · on repos.html, a marker on rows that lead nowhere yet
+   org listing and lists, on contribute.html, the courses with
+   nothing in them: the most concrete answer to "what can I do?"
 
    Names come from AKDENIZ_REPOS (search-data.js) so there is no
    second copy of the course list to keep in step. Two requests
@@ -20,10 +17,9 @@
   "use strict";
 
   const board = document.getElementById("gaps");
-  const rows = document.querySelectorAll(".repo-row[href]");
-  if (!board && !rows.length) return;
+  if (!board) return;
 
-  const section = board ? board.closest("[data-gaps-section]") : null;
+  const section = board.closest("[data-gaps-section]");
   const COURSE_RE = /^[A-Z]{3}-\d/;
   const EMPTY_KB = 1;
 
@@ -34,7 +30,7 @@
     return node;
   };
 
-  /* search-data.js is loaded alongside this on both pages that use it. */
+  /* search-data.js is loaded alongside this. */
   const nameBySlug = new Map();
   if (typeof AKDENIZ_REPOS !== "undefined") {
     AKDENIZ_REPOS.forEach((r) => {
@@ -79,8 +75,6 @@
     }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
 
   const renderBoard = (empty, total) => {
-    if (!board) return;
-
     const covered = total - empty.length;
     const percent = total ? Math.round((covered / total) * 100) : 0;
 
@@ -120,18 +114,6 @@
     }
   };
 
-  const markRows = (emptySlugs) => {
-    rows.forEach((row) => {
-      const slug = row.getAttribute("href").split("/").pop();
-      if (!emptySlugs.has(slug.toLowerCase())) return;
-      row.classList.add("repo-row--empty");
-      const name = row.querySelector(".repo-row__name");
-      if (name && !row.querySelector(".repo-row__flag")) {
-        name.after(el("span", "repo-row__flag", "empty"));
-      }
-    });
-  };
-
   const load = () => {
     const hit = cached();
     if (hit) return Promise.resolve(hit);
@@ -153,7 +135,6 @@
         .sort((x, y) => x.name.localeCompare(y.name));
 
       renderBoard(empty, all.length);
-      markRows(new Set(empty.map((r) => r.name.toLowerCase())));
     })
     .catch(() => {
       /* Rate limited or offline — better to show nothing than a

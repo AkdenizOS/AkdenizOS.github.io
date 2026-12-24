@@ -272,6 +272,12 @@
   const codeOf = (course) => course.replace("-", " ").toUpperCase();
   const yearOf = (course) => course.match(/\d/)[0];
   const programOf = (course) => course.startsWith("aie-") ? "aie" : "cse";
+  // Courses without lessons here, and the student projects (year 0): links to their repos, from assets/js/search-data.js.
+  const REPOS = AKDENIZ_REPOS.filter((r) => !COURSES.some((c) => r.url.endsWith("/" + c.repo)))
+    .map((r) => ({ ...r, code: r.year ? r.url.split("/").pop().match(/^[A-Z]+-\w+/)[0] : "Proje", alias: REPO_ALIASES[r.code] || "" }));
+  const reposIn = (year) => REPOS.filter((r) => String(r.year) === year && programOf(r.code.toLowerCase()) === menu.program);
+  const repoLink = (r) => `<a class="repo-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><span>${r.year ? `<small>${r.code.replace("-", " ")}</small>` : ""}${esc(r.name)}</span><small>↗</small></a>`;
+  const waiting = (repos) => repos.length ? `<details class="toc__part"><summary>Henüz boş (${repos.length})</summary><div>${repos.map(repoLink).join("")}</div></details>` : "";
   const inYear = (year) => COURSES.filter((c) => yearOf(c.slug) === year && programOf(c.slug) === menu.program);
 
   /* ── Menu on the left: a year and a program switch, their courses, their parts and items; contents of the open page on the right ──
@@ -311,7 +317,8 @@
     const nav = document.getElementById("toc-list");
     nav.innerHTML = inYear(year).map(({ slug, title }) =>
       `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span><small>${codeOf(slug)}</small>${esc(title)}</span></summary><div>${menu.data.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
-      || `<p class="toc__note">${year}. sınıf ${PROGRAMS.find((p) => p.id === menu.program).name} dersleri henüz labda yok. Notlar için <a href="${LAB}../repos.html">depolara bak</a>.</p>`;
+      + reposIn(year).filter((r) => !r.empty).map(repoLink).join("") + waiting(reposIn(year).filter((r) => r.empty))
+      || `<p class="toc__note">${year}. sınıf ${PROGRAMS.find((p) => p.id === menu.program).name} dersleri henüz yok.</p>`;
     nav.querySelectorAll(".toc__course").forEach((box) => box.addEventListener("toggle", () => {
       if (!box.open) return;
       loadCourse(box.dataset.slug).catch(() => {
@@ -334,7 +341,7 @@
     menu.paintSwitches = () => {
       box.querySelector("summary span").textContent = `${menu.year}. sınıf`;
       box.querySelectorAll("[data-year]").forEach((b) => {
-        const count = inYear(b.dataset.year).length;
+        const count = inYear(b.dataset.year).length + reposIn(b.dataset.year).length;
         b.querySelector("small").textContent = count ? `${count} ders` : "Henüz yok";
         b.toggleAttribute("aria-current", b.dataset.year === menu.year);
       });
@@ -493,13 +500,15 @@
     });
   }
 
-  /* ── Lab page: the courses of the chosen program, by year ── */
+  /* ── Lab page: the courses of the chosen program that have lessons, then every other repo, by year ── */
   function drawCatalog() {
     const box = document.querySelector("[data-catalog]");
     if (!box) return;
-    box.innerHTML = YEARS.filter((y) => inYear(y).length).map((y) => `<h2>${y}. sınıf</h2><div class="home-cards">${inYear(y).map((c) =>
-      `<a class="home-card" href="${c.slug}/"><small>${codeOf(c.slug)}</small><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p></a>`).join("")}</div>`).join("")
-      || `<p>${PROGRAMS.find((p) => p.id === menu.program).name} dersleri henüz labda yok. Notlar için <a href="../repos.html">depolara bak</a>.</p>`;
+    const lessons = YEARS.filter((y) => inYear(y).length).map((y) => `<h2>${y}. sınıf</h2><div class="home-cards">${inYear(y).map((c) =>
+      `<a class="home-card" href="${c.slug}/"><small>${codeOf(c.slug)}</small><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p></a>`).join("")}</div>`).join("");
+    const group = (title, repos) => repos.length ? `<h3>${title}</h3><div class="repo-list">${repos.filter((r) => !r.empty).map(repoLink).join("")}</div>${waiting(repos.filter((r) => r.empty))}` : "";
+    box.innerHTML = `${lessons}<h2 id="repolar">Ders repoları</h2><p>Labda henüz dersi olmayan derslerin notları, slaytları ve sınavları GitHub'da.</p>
+      ${YEARS.map((y) => group(`${y}. sınıf`, reposIn(y))).join("")}${group("Öğrenci projeleri", REPOS.filter((r) => !r.year))}`;
   }
 
   /* ── Course home: one card per part of the menu ── */
@@ -701,7 +710,7 @@
   // menu() resolves to the course's data once the page has loaded.
   const Lab = window.Lab = {
     stepper, arrayView, codeView, renderMath, store, repo, here, outline, pageOf, codeOf, loadCourse, initLesson, initHome,
-    COURSES, menu: () => menuReady, course: () => menu.course,
+    COURSES, REPOS, menu: () => menuReady, course: () => menu.course,
   };
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -711,6 +720,7 @@
     const catalog = document.querySelector("[data-catalog]");
     if (page || catalog) initMenu(page?.dataset.course);
     drawCatalog();
+    if (catalog && location.hash) document.querySelector(location.hash)?.scrollIntoView();
     if (page) initContribute(page.dataset.course);
     const article = document.querySelector("article.lesson[data-lesson]");
     if (article) initLesson(article);

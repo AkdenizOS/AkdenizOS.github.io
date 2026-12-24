@@ -41,7 +41,7 @@ Tema betiği `<head>` içinde, `defer` veya `type="module"` olmadan yüklenir. K
   Lab’ı keşfet <span aria-hidden="true">↗</span>
 </a>
 <button class="button button-secondary" type="button">Bir işlem</button>
-<a class="text-link" href="/repos.html">
+<a class="text-link" href="/lab/#repolar">
   Repositories <span aria-hidden="true">↗</span>
 </a>
 ```
