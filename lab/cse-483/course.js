@@ -1,11 +1,12 @@
 /* CSE 483 Entrepreneurship: the interactive topic lessons, in syllabus-week order with the TTE01x videos.
-   Questions, KOSGEB notes and video notes have their own pages, listed in index.html.
+   Questions, KOSGEB notes and video notes come from the course repo; its lab.json lists them for the menu.
    status: "open" | "soon". sections is the planned count shown before a visit. */
 window.LAB_COURSES = window.LAB_COURSES || {};
 window.LAB_COURSES["cse-483"] = {
   code: "CSE 483",
   title: "Entrepreneurship",
   repo: "https://github.com/AkdenizOS/CSE-483-Entrepreneurship",
+  menu: "lab.json",
   lessons: [
     { slug: "girisimcilik-nedir", unit: "Girişimci ve fırsat", lecture: "W1–W2", title: "Girişimcilik nedir: türler ve myth'ler", min: 43, sections: 9, status: "open",
       desc: "Entrepreneur, manager ve investor farkı, girişimcilik türleri, KOBİ sınıflandırması, yeni işler neden batar, girişimcilik myth'leri.", tags: ["Eski KOSGEB sorusu"] },

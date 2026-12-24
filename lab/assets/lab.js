@@ -226,39 +226,279 @@
     else pick();
   }
 
-  function courseUnits(lessons) {
-    const units = new Map();
-    lessons.forEach((lesson) => {
-      if (!units.has(lesson.unit)) units.set(lesson.unit, []);
-      units.get(lesson.unit).push(lesson);
-    });
-    return units;
+  /* ── Course repo: the source of truth for a course's menu, notes and questions ──
+     Files are read from its main branch, so a push there updates the pages without a commit here.
+     jsDelivr covers GitHub's per-IP rate limit, which a whole class on the campus network can hit;
+     its copy can lag by hours. */
+  function repo(course) {
+    const name = window.LAB_COURSES[course].repo.replace("https://github.com/", "");
+    const hosts = [`https://raw.githubusercontent.com/${name}/main/`, `https://cdn.jsdelivr.net/gh/${name}@main/`];
+    // Resolves to the file's text and the address of the host that answered.
+    async function read(file) {
+      for (const host of hosts) {
+        try {
+          // no-cache revalidates by ETag, so a reload shows changes without waiting for the browser's copy to expire.
+          const response = await fetch(host + file, { cache: "no-cache" });
+          if (response.ok) return { text: await response.text(), host };
+        } catch (e) { /* try the next source */ }
+      }
+      throw new Error("no source answered");
+    }
+    return { page: `https://github.com/${name}/blob/main/`, read, json: async (file) => JSON.parse((await read(file)).text) };
   }
 
-  function renderCourseTopics(lessons, slug) {
-    const nav = document.getElementById("toc-list");
-    if (!nav) return;
-    const units = courseUnits(lessons);
-    const link = (lesson) => {
-      const current = lesson.slug === slug ? ' aria-current="page"' : "";
-      return `<a href="${esc(lesson.slug)}.html"${current}>${esc(lesson.title)}</a>`;
-    };
-    const groups = Array.from(units, ([name, items]) =>
-      `<section class="toc__group"><h2>${esc(name)}</h2>${items.map(link).join("")}</section>`);
-    nav.innerHTML = groups.join("");
+  /* ── The lab's courses: the one list behind the menu and the Lab page. The first digit of the code is the year. ── */
+  const COURSES = [
+    { slug: "cse-301", title: "Algorithms", desc: "Algoritma analizi, sıralama, veri yapıları, graf algoritmaları, dinamik programlama ve greedy." },
+    { slug: "cse-321", title: "Statistical Inference and Computation", desc: "Sampling distribution, hypothesis test, confidence interval, iki sample, ANOVA, regression, nonparametric." },
+    { slug: "cse-413", title: "Optimization Theory and Applications", desc: "Modelleme, gradient ve Hessian, LP ve simplex, duality, sensitivity, gradient descent, Newton, KKT." },
+    { slug: "cse-427", title: "Wireless Sensor Networks", desc: "Radio propagation, link metric'leri, energy, MAC protokolleri, TSCH, 6LoWPAN ve RPL." },
+    { slug: "cse-435", title: "Formal Languages and Automata", desc: "DFA, NFA, regular expression, pumping lemma, CFG, PDA ve CFL pumping lemma." },
+    { slug: "cse-481", title: "Engineering Economics", desc: "Nakit akışı, faiz, ekonomik alternatifler, piyasa verisi ve dönem projesi." },
+    { slug: "cse-483", title: "Entrepreneurship", desc: "Fırsat, customer discovery, feasibility, pazarlama, finans planı, iş modeli ve KOSGEB eğitimi." },
+    { slug: "cse-491", title: "Senior Design Project I", desc: "Proje süreci, danışman toplantıları, proposal, requirements, design, ara rapor, test ve final teslimi." },
+  ];
+  const YEARS = ["1", "2", "3", "4"];
+  const LAB = new URL("../", document.currentScript.src).href;
+  const codeOf = (course) => course.replace("-", " ").toUpperCase();
+  const yearOf = (course) => course.match(/\d/)[0];
+  const inYear = (year) => COURSES.filter((c) => yearOf(c.slug) === year);
 
-    const panel = nav.closest("details");
-    const layout = window.matchMedia("(max-width: 900px)");
-    const sync = () => {
-      panel.open = !layout.matches;
-      if (layout.matches) return;
-      const active = nav.querySelector('[aria-current="page"]');
-      if (active && active.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom) {
-        panel.scrollTop += active.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 2;
-      }
+  /* ── Menu on the left: a year switch, the year's courses, their parts and items; contents of the open page on the right ──
+     The page hands its contents (sections, question numbers) to Lab.here. Where there is no room for the
+     right column they go under the page's own item in the menu.
+     The lessons in course.js form one part per unit. A course with `menu: "<file in its repo>"` gets the
+     parts of that file first, and its lessons as a single part. */
+  const menu = { year: null, course: null, parts: new Map(), href: null, inside: null };
+  const wide = window.matchMedia("(min-width: 1200px)");
+  let menuReady;
+
+  function lessonParts(manifest) {
+    const lessons = manifest.lessons.filter((l) => l.status !== "soon");
+    const item = (l) => ({ title: l.title, page: `${l.slug}.html` });
+    if (manifest.menu) return [{ title: "Konu dersleri", note: `Haftalık konuların etkileşimli anlatımı, ${lessons.length} ders`, items: lessons.map(item) }];
+    const units = new Map();
+    lessons.forEach((l) => {
+      if (!units.has(l.unit)) units.set(l.unit, []);
+      units.get(l.unit).push(item(l));
+    });
+    return Array.from(units, ([title, items]) => ({ title, items }));
+  }
+
+  const partsHtml = (course) => menu.parts.get(course).map((part) =>
+    `<details class="toc__part" name="toc-part-${course}"><summary>${esc(part.title)}</summary><ul>${part.items.map((it) =>
+      `<li><a href="${esc(`${LAB}${course}/${it.page}`)}"><span>${esc(it.title)}</span>${it.count ? `<small>${it.count}</small>` : ""}</a></li>`).join("")}</ul></details>`).join("");
+
+  function drawCourse(course, parts) {
+    menu.parts.set(course, parts);
+    const body = document.querySelector(`.toc__course[data-slug="${course}"] > div`);
+    if (!body) return;
+    body.innerHTML = partsHtml(course);
+    renderMath(body);
+    if (course === menu.course) markHere(true);
+  }
+
+  function drawYear(year) {
+    menu.year = year;
+    const nav = document.getElementById("toc-list");
+    nav.innerHTML = inYear(year).map(({ slug, title }) =>
+      `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span><small>${codeOf(slug)}</small>${esc(title)}</span></summary><div>${menu.parts.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
+      || `<p class="toc__note">${year}. sınıf dersleri henüz labda yok. Notlar için <a href="${LAB}../repos.html">depolara bak</a>.</p>`;
+    nav.querySelectorAll(".toc__course").forEach((box) => box.addEventListener("toggle", () => {
+      const course = box.dataset.slug;
+      if (!box.open || menu.parts.has(course)) return;
+      loadManifest(course).then(() => loadCourse(course)).catch(() => {
+        if (!menu.parts.has(course)) box.querySelector("div").innerHTML = '<p class="toc__note">Ders yüklenemedi. Bağlantını kontrol edip sayfayı yenile.</p>';
+      });
+    }));
+    renderMath(nav);
+    markHere(true);
+  }
+
+  // The year switch at the foot of the menu; on a phone it sits at the end of the menu bar.
+  function initYears(panel) {
+    const box = document.createElement("div");
+    box.className = "toc__year";
+    box.innerHTML = `<details><summary aria-label="Sınıf seç"><span></span></summary><div>${YEARS.map((y) =>
+      `<button type="button" data-year="${y}"><span>${y}. sınıf</span><small>${inYear(y).length ? `${inYear(y).length} ders` : "Henüz yok"}</small></button>`).join("")}</div></details>`;
+    const drop = box.firstChild;
+    const paint = () => {
+      box.querySelector("summary span").textContent = `${menu.year}. sınıf`;
+      box.querySelectorAll("button").forEach((b) => b.toggleAttribute("aria-current", b.dataset.year === menu.year));
     };
+    box.addEventListener("click", (e) => {
+      const pick = e.target.closest("button");
+      if (!pick) return;
+      store.set("year", pick.dataset.year);
+      drawYear(pick.dataset.year);
+      paint();
+      drop.open = false;
+      panel.open = true;
+    });
+    document.addEventListener("click", (e) => { if (!box.contains(e.target)) drop.open = false; });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !drop.open) return;
+      drop.open = false;
+      drop.querySelector("summary").focus();
+    });
+    paint();
+    panel.after(box);
+  }
+
+  function placeInside(link) {
+    document.querySelectorAll(".toc__inside, .onpage").forEach((n) => n.remove());
+    const grid = document.querySelector(".lesson-grid");
+    if (!menu.inside || !grid) return;
+    const box = document.createElement(wide.matches ? "aside" : "div");
+    box.className = wide.matches ? "onpage" : "toc__inside";
+    if (wide.matches) {
+      box.setAttribute("aria-label", "Bu sayfada");
+      box.innerHTML = '<p class="onpage__title">Bu sayfada</p>';
+      grid.append(box);
+    } else if (link) link.after(box);
+    box.append(menu.inside);
+  }
+
+  function markHere(moved) {
+    const nav = document.getElementById("toc-list");
+    if (!nav || !menu.href) return;
+    nav.querySelectorAll('.toc__part > ul > li > a[aria-current]').forEach((a) => a.removeAttribute("aria-current"));
+    const link = Array.from(nav.querySelectorAll(".toc__part > ul > li > a")).find((a) => a.href === menu.href);
+    const scrolled = document.querySelector(".onpage")?.scrollTop || 0;
+    placeInside(link);
+    const beside = document.querySelector(".onpage");
+    if (beside) {
+      beside.scrollTop = scrolled;
+      const spot = beside.querySelector("[aria-current]")?.getBoundingClientRect(), view = beside.getBoundingClientRect();
+      if (spot && (spot.top < view.top || spot.bottom > view.bottom)) beside.scrollTop += spot.top - view.top - view.height / 3;
+    }
+    if (!link) return;
+    link.setAttribute("aria-current", "page");
+    if (!moved) return;
+    link.closest(".toc__part").open = true;
+    link.closest(".toc__course").open = true;
+    const panel = nav.closest("details");
+    if (!panel.open) return;
+    const spot = link.getBoundingClientRect(), view = panel.getBoundingClientRect();
+    if (spot.top < view.top || spot.bottom > view.bottom - 80) panel.scrollTop += spot.top - view.top - view.height / 4;
+  }
+
+  // Tells the menu which item is open and what to show under it.
+  function here(page, inside) {
+    const href = new URL(page, location.href).href;
+    const moved = href !== menu.href;
+    menu.href = href;
+    menu.inside = inside || null;
+    markHere(moved);
+  }
+
+  // Links to the headings of the open page, for Lab.here.
+  function outline(headings) {
+    const list = document.createElement("div");
+    list.className = "toc__outline";
+    headings.forEach(({ id, title, sub }) => {
+      const a = document.createElement("a");
+      a.href = "#" + id;
+      a.textContent = title;
+      if (sub) a.className = "is-sub";
+      list.append(a);
+    });
+    renderMath(list);
+    // Marks the section being read: the last heading above the upper third of the window.
+    let queued = false;
+    const mark = () => {
+      queued = false;
+      const passed = headings.filter(({ id }) => document.getElementById(id)?.getBoundingClientRect().top < window.innerHeight / 3);
+      const now = "#" + (passed[passed.length - 1] || headings[0] || {}).id;
+      list.querySelectorAll("a").forEach((a) => {
+        if (a.getAttribute("href") !== now) a.removeAttribute("aria-current");
+        else if (!a.hasAttribute("aria-current")) {
+          a.setAttribute("aria-current", "location");
+          const panel = a.closest(".onpage");
+          if (!panel) return;
+          const spot = a.getBoundingClientRect(), view = panel.getBoundingClientRect();
+          if (spot.top < view.top || spot.bottom > view.bottom) panel.scrollTop += spot.top - view.top - view.height / 3;
+        }
+      });
+    };
+    window.addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(mark); } }, { passive: true });
+    requestAnimationFrame(mark);
+    return list;
+  }
+
+  // The open page brings its own course.js; the other courses' files load when their accordion opens.
+  function loadManifest(course) {
+    if ((window.LAB_COURSES || {})[course]) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = `${LAB}${course}/course.js`;
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+
+  // Draws a course's parts and resolves to its repo's menu file.
+  function loadCourse(course) {
+    const manifest = window.LAB_COURSES[course], lessons = lessonParts(manifest);
+    if (!manifest.menu) {
+      drawCourse(course, lessons);
+      return Promise.resolve({ parts: [] });
+    }
+    // The last known menu shows at once; the repo's copy replaces it when it differs.
+    const known = store.get(`${course}/menu`, null);
+    if (known) drawCourse(course, [...known.parts, ...lessons]);
+    return repo(course).json(manifest.menu).then((fresh) => {
+      if (JSON.stringify(fresh) === JSON.stringify(known)) return fresh;
+      store.set(`${course}/menu`, fresh);
+      drawCourse(course, [...fresh.parts, ...lessons]);
+      return fresh;
+    }).catch((e) => {
+      if (known) return known;
+      drawCourse(course, lessons);
+      throw e;
+    });
+  }
+
+  // course is empty on the Lab page, which opens the year chosen last.
+  function initMenu(course) {
+    menu.course = course || null;
+    if (document.getElementById("toc-list")) drawYear(course ? yearOf(course) : store.get("year", "4"));
+    if (course) {
+      menuReady = loadCourse(course);
+      menuReady.catch(() => { /* pages that need the menu report it themselves */ });
+    }
+
+    const panel = document.querySelector(".toc > details");
+    if (!panel) return;
+    initYears(panel);
+    const narrow = window.matchMedia("(max-width: 900px)");
+    const sync = () => { panel.open = !narrow.matches; markHere(true); };
     sync();
-    layout.addEventListener("change", sync);
+    narrow.addEventListener("change", sync);
+    wide.addEventListener("change", () => markHere(false));
+    // On a phone the menu lies over the page: following a link or tapping beside it closes it.
+    document.addEventListener("click", (e) => {
+      if (narrow.matches && panel.open && (e.target.closest(".toc a, #toc-list button") || !e.target.closest(".toc"))) panel.open = false;
+    });
+  }
+
+  /* ── Lab page: every course, by year ── */
+  function initCatalog(box) {
+    box.innerHTML = YEARS.filter((y) => inYear(y).length).map((y) => `<h2>${y}. sınıf</h2><div class="home-cards">${inYear(y).map((c) =>
+      `<a class="home-card" href="${c.slug}/"><small>${codeOf(c.slug)}</small><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p></a>`).join("")}</div>`).join("");
+  }
+
+  /* ── Course home: one card per part of the menu ── */
+  function initHome(root) {
+    const manifest = window.LAB_COURSES[root.dataset.course];
+    const draw = (file) => {
+      const cards = [...file.parts, ...lessonParts(manifest)].map((p) =>
+        `<a class="home-card" href="${esc(p.items[0].page)}"><h2>${esc(p.title)}</h2><p>${esc(p.note || "")}</p></a>`).join("");
+      root.innerHTML = `<header class="home-head"><h1>${esc(manifest.title)}</h1>${file.lead ? `<p>${esc(file.lead)}</p>` : ""}
+        ${file.start ? `<a class="btn btn--accent" href="${esc(file.start.page)}">${esc(file.start.title)}</a>` : ""}</header><div class="home-cards">${cards}</div>`;
+    };
+    menuReady.then(draw, () => draw({ parts: [] }));
   }
 
   /* ── Lesson page ── */
@@ -303,7 +543,7 @@
     // previous / next lesson
     if (manifest) {
       const list = manifest.lessons.filter((l) => l.status !== "soon");
-      renderCourseTopics(list, slug);
+      here(`${slug}.html`, outline(secs.map((sec) => ({ id: sec.id, title: (sec.querySelector("h2") || sec).textContent.trim() }))));
       const idx = list.findIndex((l) => l.slug === slug);
       const foot = document.querySelector(".lesson-foot");
       if (foot && idx !== -1) {
@@ -378,10 +618,17 @@
     if (nav) nav.appendChild(btn);
   }
 
-  window.Lab = { stepper, arrayView, codeView, renderMath, store };
+  // menu() resolves to the course's menu file.
+  window.Lab = { stepper, arrayView, codeView, renderMath, store, repo, here, outline, menu: () => menuReady };
 
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
+    const page = document.querySelector("[data-course]");
+    const catalog = document.querySelector("[data-catalog]");
+    if (page || catalog) initMenu(page?.dataset.course);
+    if (catalog) initCatalog(catalog);
+    const home = document.querySelector("[data-home]");
+    if (home) initHome(home);
     const article = document.querySelector("article.lesson[data-lesson]");
     if (article) initLesson(article);
     const practice = document.querySelector("[data-practice]");

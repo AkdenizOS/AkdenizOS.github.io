@@ -3,11 +3,10 @@
   "use strict";
   const SEARCH_LIMIT = 40;
   const STORE = "lab:cse-483/quiz-havuzu/state";
-  const narrow = matchMedia("(max-width: 860px)");
   const el = (id) => document.getElementById(id);
 
   // The first group is the quiz pool; the rest come from the extra questions file.
-  // chapters regroups the same questions by KOSGEB chapter; the chapter notes link to them.
+  // chapters regroups the same questions by KOSGEB chapter: the second tab of a chapter note.
   // Each group and chapter has its own links: one for solving, one for the answer list.
   let groups, chapters, group, topics, byId, searchText, order, attempts;
   // answers maps a question id to the chosen option's text, so reordering options in the source keeps it valid.
@@ -53,7 +52,7 @@
     ];
     const part = (title, questions) => ({ title, ids: questions.sort((a, b) => asked(b) - asked(a)).map((q) => q.id) });
     for (const g of groups) g.topics = pool.topics.map((t) => part(t.title, g.questions.filter((q) => q.topic === t.id)));
-    chapters = pool.topics.filter((t) => t.group === "kosgeb").map((t) => ({ hash: `#${t.id}`, answersHash: `#${t.id}-cevaplar`, title: t.title,
+    chapters = pool.topics.filter((t) => t.group === "kosgeb").map((t) => ({ hash: `#${t.id}`, answersHash: `#${t.id}-cevaplar`, title: t.title, note: `kosgeb.html?bolum=${Number(t.id.slice(-2))}`,
       topics: groups.map((g) => part(g.title, g.questions.filter((q) => q.topic === t.id))) }));
     for (const g of [...groups, ...chapters]) {
       g.topics = g.topics.filter((t) => t.ids.length);
@@ -75,16 +74,16 @@
   }
 
   function showHome() {
-    const rows = groups.map((g) => {
-      const row = node("li"), link = node("a", "group"), { done, right } = counts(g.order);
-      link.href = g.hash;
-      link.append(node("strong", "", g.title), node("span", "", g.note),
-        node("span", "", `${g.order.length} soru · ${g.topics.length} konu${done ? ` · ${done} yanıtlandı, ${right} doğru` : ""}`));
-      row.append(link);
-      return row;
+    const cards = groups.map((g) => {
+      const card = node("a", "home-card"), { done, right } = counts(g.order);
+      card.href = g.hash;
+      card.append(node("h2", "", g.title), node("p", "", g.note),
+        node("p", "", `${g.order.length} soru · ${g.topics.length} konu${done ? ` · ${done} yanıtlandı, ${right} doğru` : ""}`));
+      return card;
     });
-    el("pool-group").replaceChildren(rows[0]);
-    el("extra-groups").replaceChildren(...rows.slice(1));
+    el("pool-group").replaceChildren(cards[0]);
+    el("extra-groups").replaceChildren(...cards.slice(1));
+    Lab.here("quiz-havuzu.html");
     show("home");
     search();
   }
@@ -115,9 +114,15 @@
     el("overall-meter").value = all.done;
     el("reset").disabled = !all.done;
 
+    // The question numbers of the open group or chapter, for the "Bu sayfada" list.
     let number = 0;
-    el("topics").replaceChildren(...topics.flatMap((t) => {
-      const jumps = node("div", "jumps");
+    const list = node("div", "numbers");
+    list.append(...topics.map((t) => {
+      const box = node("details"), jumps = node("div", "jumps"), { done } = counts(t.ids);
+      box.open = t.ids.includes(current) || topics.length === 1;
+      box.name = "numbers";
+      const summary = node("summary", "", t.title);
+      summary.append(node("small", "", `${done}/${t.ids.length}`));
       t.ids.forEach((id) => {
         const n = ++number;
         const b = button("jump", n, () => go(id));
@@ -128,14 +133,10 @@
         if (id === current) b.setAttribute("aria-current", "step");
         jumps.append(b);
       });
-      return [button("topic", t.title, () => go(el("answers").hidden && t.ids.find((id) => !(id in state.answers)) || t.ids[0])), jumps];
+      box.append(summary, jumps);
+      return box;
     }));
-
-    const active = el("topics").querySelector("[aria-current]");
-    if (active && !narrow.matches) {
-      const box = el("sidebar").getBoundingClientRect(), spot = active.getBoundingClientRect();
-      if (spot.top < box.top || spot.bottom > box.bottom) el("sidebar").scrollTop += spot.top - box.top - box.height / 2;
-    }
+    Lab.here(group.note?.startsWith("kosgeb.html") ? group.note : `quiz-havuzu.html${group.hash}`, list);
   }
 
   // The hash keeps the group and the answer list open across reloads and makes them linkable.
@@ -143,7 +144,16 @@
     for (const name of ["quiz", "results", "answers"]) el(name).hidden = name !== view;
     const listing = view === "answers", home = view === "home";
     el("home").hidden = !home;
-    for (const name of ["layout", "overall", "toggle-answers", "crumb-topic"]) el(name).hidden = home;
+    el("toolbar").hidden = home;
+    const chapter = !home && chapters.includes(group);
+    el("tabs").hidden = !chapter;
+    if (chapter) {
+      const note = node("a", "", "Not"), questions = node("a", "", `Sorular (${order.length})`);
+      note.href = group.note;
+      questions.href = group.hash;
+      questions.setAttribute("aria-current", "page");
+      el("tabs").replaceChildren(note, questions);
+    }
     el("title").textContent = home ? "Sorular" : group.title;
     el("toggle-answers").textContent = listing ? "Quize dön" : "Tüm doğru cevapları göster";
     history.replaceState(null, "", home ? location.pathname + location.search : listing ? group.answersHash : group.hash);
@@ -154,10 +164,8 @@
     const answered = id in state.answers, right = answered && isRight(id);
 
     show("quiz");
-    el("topic-title").textContent = topics.find((t) => t.ids.includes(id)).title;
     el("number").textContent = index + 1;
     el("state").textContent = !answered ? "Henüz cevaplanmadı" : right ? "Doğru" : "Yanlış";
-    el("grade").textContent = answered ? `1,00 üzerinden ${right ? "1,00" : "0,00"}` : "1,00 puan";
     el("asked").textContent = askedText(q);
     el("flag").textContent = state.flags[id] ? "İşareti kaldır" : "Soruyu işaretle";
     el("flag").setAttribute("aria-pressed", Boolean(state.flags[id]));
@@ -195,17 +203,16 @@
         node("p", "ref", "Kaynak: " + q.ref));
     }
     el("previous").disabled = index === 0;
-    el("next").textContent = index === order.length - 1 ? "Sonuçları gör" : "Sonraki sayfa";
+    el("next").textContent = index === order.length - 1 ? "Sonuçları gör" : "Sonraki soru";
     paintNav(id);
   }
 
   function open(id) {
     state.current = id;
     save();
-    if (narrow.matches) el("sidebar").open = false;
     paintQuestion();
     el("stem").focus({ preventScroll: true });
-    if (el("quiz").getBoundingClientRect().top < 0 || narrow.matches) el("quiz").scrollIntoView({ block: "start" });
+    if (el("quiz").getBoundingClientRect().top < 0) el("quiz").scrollIntoView({ block: "start" });
   }
 
   function showResults() {
@@ -223,9 +230,7 @@
       tr.append(name, node("td", "", c.right), node("td", "", `${c.done}/${t.ids.length}`));
       return tr;
     }));
-    if (narrow.matches) el("sidebar").open = false;
     show("results");
-    el("topic-title").textContent = "Sonuçlar";
     paintNav(null);
     el("results-title").focus();
   }
@@ -250,16 +255,13 @@
         return card;
       })]));
     }
-    if (narrow.matches) el("sidebar").open = false;
     show("answers");
-    el("topic-title").textContent = "Tüm doğru cevaplar";
     paintNav(null);
     el("answers-title").focus({ preventScroll: true });
   }
 
   function go(id) {
     if (el("answers").hidden) return open(id);
-    if (narrow.matches) el("sidebar").open = false;
     el("cevap-" + id).scrollIntoView({ block: "start" });
   }
 
@@ -307,18 +309,20 @@
       for (const id of order) delete state.answers[id];
       open(order[0]);
     });
-    el("sidebar").open = !narrow.matches;
-    narrow.addEventListener("change", (event) => { el("sidebar").open = !event.matches; });
   }
 
-  courseRepo.questions().then(([pool, extra]) => {
-    setup(pool, extra);
-    wire();
-    el("load-status").hidden = true;
-    route();
-  }).catch(() => {
-    const link = node("a", "", "GitHub'daki sayfadan");
-    link.href = courseRepo.page + "exams/README.md";
-    el("load-status").replaceChildren("Sorular yüklenemedi. Sayfayı yenile ya da soruları ", link, " oku.");
+  // Waits for lab.js, which builds the menu on DOMContentLoaded.
+  document.addEventListener("DOMContentLoaded", () => {
+    const repo = Lab.repo("cse-483");
+    Promise.all([repo.json("exams/2026-2027-quiz-havuzu/sorular.json"), repo.json("exams/2026-2027-ek-sorular/sorular.json")]).then(([pool, extra]) => {
+      setup(pool, extra);
+      wire();
+      el("load-status").hidden = true;
+      route();
+    }).catch(() => {
+      const link = node("a", "", "GitHub'daki sayfadan");
+      link.href = repo.page + "exams/README.md";
+      el("load-status").replaceChildren("Sorular yüklenemedi. Sayfayı yenile ya da soruları ", link, " oku.");
+    });
   });
 })();
