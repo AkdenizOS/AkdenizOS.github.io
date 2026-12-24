@@ -248,7 +248,7 @@
   }
 
   /* ── The lab's courses: the one list behind the menu and the Lab page. The first digit of the code is the year,
-     its letters the program: AIE is AI, the others CSE.
+     its letters the program: AIE, or CSE for all the others.
      repo is the course's repository; its lab/ folder holds the menu and the lessons. ── */
   const COURSES = [
     { slug: "cse-301", repo: "CSE-301-Algorithms", title: "Algorithms", desc: "Algoritma analizi, sıralama, veri yapıları, graf algoritmaları, dinamik programlama ve greedy." },
@@ -264,7 +264,7 @@
   const icon = (paths, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const PROGRAMS = [
     { id: "cse", name: "CSE", icon: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>' },
-    { id: "aie", name: "AI", icon: '<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9ZM19 16v5M16.5 18.5h5"/>' },
+    { id: "aie", name: "AIE", icon: '<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9ZM19 16v5M16.5 18.5h5"/>' },
   ];
   const LAB = new URL("../", document.currentScript.src).href;
   const VERSION = new URL(document.currentScript.src).search;
