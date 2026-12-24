@@ -20,11 +20,12 @@ panel.popover = "auto";
 panel.setAttribute("role", "dialog");
 panel.setAttribute("aria-label", "Odak sayacı");
 panel.innerHTML = `<div class="switch" role="group" aria-label="Sayaç seçimi">${Object.entries(modes).map(([id, name]) => `<button type="button" data-mode="${id}">${name}</button>`).join("")}</div>
-  <div class="timer__clock" role="timer" aria-label="Kalan süre"></div>
+  <input class="timer__clock" inputmode="numeric" maxlength="5" autocomplete="off">
   <p class="timer__task"></p>
   <div class="timer__actions"><button type="button" class="btn btn--accent" data-start></button><button type="button" class="btn" data-reset>Sıfırla</button></div>
   <div class="timer__foot"><span></span><a href="${campus}" target="_blank" rel="noopener">Tam ekran ↗</a></div>`;
 const $ = (selector) => panel.querySelector(selector);
+const clock = $(".timer__clock");
 
 let state;
 state = read();
@@ -65,6 +66,10 @@ function render() {
   $("[data-reset]").hidden = !begun(round);
   const { entries, minutes } = summary(state.log, new Date());
   $(".timer__foot span").textContent = `Bugün ${minutes} dk · ${entries.length} tur`;
+  // The length can be typed over until the round begins.
+  clock.readOnly = begun(round) || done;
+  clock.setAttribute("aria-label", clock.readOnly ? "Kalan süre" : `${modes[round.mode]} süresi, dakika`);
+  clock.title = clock.readOnly ? "" : "Dakikayı değiştir";
   button.classList.toggle("is-on", begun(round) || done);
   tick();
 }
@@ -80,7 +85,7 @@ function tick() {
     return save(finish(state, now));
   }
   const time = clockText(left);
-  $(".timer__clock").textContent = time;
+  if (clock.readOnly || document.activeElement !== clock) clock.value = time;
   button.lastChild.textContent = round.left === 0 ? "Bitti" : begun(round) ? time : "Odaklan";
   button.setAttribute("aria-label", `Odak sayacı: ${round.left === 0 ? "süre doldu" : `${modes[round.mode]}, ${time}`}`);
   if (round.until) ticker = setTimeout(tick, left % 1000 + 5);
@@ -92,6 +97,24 @@ $("[data-start]").addEventListener("click", () => {
   const subject = about();
   const courses = state.round.mode === "focus" && subject ? addCourse(state.courses, subject) : state.courses;
   save({ ...state, task: subject, courses, round: toggle(state.round, Date.now()) });
+});
+clock.addEventListener("focus", () => {
+  if (clock.readOnly) return;
+  clock.value = state.durations[state.round.mode];
+  clock.select();
+});
+clock.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") clock.blur();
+  if (e.key !== "Escape" || clock.readOnly) return;
+  e.preventDefault();
+  clock.value = "";
+  clock.blur();
+});
+clock.addEventListener("blur", () => {
+  const { round, durations } = state, minutes = parseInt(clock.value, 10);
+  if (clock.readOnly || !(minutes >= 1 && minutes <= 99) || minutes === durations[round.mode]) return render();
+  const lengths = { ...durations, [round.mode]: minutes };
+  save({ ...state, durations: lengths, round: newRound(round.mode, lengths) });
 });
 $("[data-reset]").addEventListener("click", () => save({ ...state, round: newRound(state.round.mode, state.durations) }));
 panel.addEventListener("click", (e) => {

@@ -38,7 +38,7 @@ In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, 
 
 Every page has the same shell, drawn by `lab.js`:
 
-- **Left, the menu:** one line at the foot that opens the choice of program (CSE / AIE) and year, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens. Courses without lessons link to their repos on GitHub, those with an empty repo under "Henüz boş"; add a repo or clear its `empty` flag in `assets/js/search-data.js`.
+- **Left, the menu:** one line at the top that opens the choice of program (CSE / AIE) and year, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens. Courses without lessons link to their repos on GitHub, those with an empty repo under "Henüz boş"; add a repo or clear its `empty` flag in `assets/js/search-data.js`.
 - **Middle, the page.**
 - **Right, "Bu sayfada":** the sections or question numbers of the open page. Under 1200 px they move into the menu, under the page's own item. Lessons and notes fill it by themselves; another page calls `Lab.here(page, Lab.outline([{ id, title, sub }]))`.
 

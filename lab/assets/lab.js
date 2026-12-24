@@ -330,7 +330,7 @@
     markHere(true);
   }
 
-  // One line at the foot of the menu, "CSE · 1. sınıf", opens the choice of program and year; on a phone it ends the menu bar.
+  // One line at the top of the menu, "CSE · 1. sınıf", opens the choice of program and year; on a phone it ends the menu bar.
   function initYears(panel) {
     const box = document.createElement("div");
     box.className = "toc__year";
@@ -367,7 +367,7 @@
       drop.querySelector("summary").focus();
     });
     menu.paintSwitches();
-    panel.after(box);
+    panel.before(box);
   }
 
   function placeInside(link) {
