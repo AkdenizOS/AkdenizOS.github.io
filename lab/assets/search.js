@@ -47,7 +47,7 @@
   }
 
   const input = node("input", "search__input");
-  Object.assign(input, { type: "search", autocomplete: "off", spellcheck: false });
+  Object.assign(input, { type: "text", name: "ara", autocomplete: "off", spellcheck: false });
   input.placeholder = Lab.course() ? `${Lab.codeOf(Lab.course())} içinde ve tüm derslerin konularında ara` : "Tüm derslerde ara";
   for (const [name, value] of Object.entries({ role: "combobox", "aria-expanded": "true", "aria-controls": "search-list", "aria-label": "Ara" })) input.setAttribute(name, value);
   const list = node("div", "search__list");

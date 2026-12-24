@@ -170,6 +170,8 @@
     const course = root.dataset.course;
     await menuReady;
     const mode = new URLSearchParams(location.search).get("mode") === "mixed" ? "mixed" : "queue";
+    here(`practice.html?mode=${mode}`);
+    root.querySelector(`.course-actions [href$="${mode}"]`).setAttribute("aria-current", "page");
     const list = root.querySelector("[data-practice-list]");
     const head = root.querySelector("[data-practice-head]");
     const render = (items) => {
@@ -286,7 +288,10 @@
      data maps a course to { lead, start, parts: [{ title, note, items }] }. An item is a lesson { slug, title },
      a file of the course's repo { title, file } or a page of the lab { title, page }. */
   const menu = { year: null, program: null, course: null, data: new Map(), href: null, inside: null };
-  const wide = window.matchMedia("(min-width: 1200px)");
+  const wide = window.matchMedia("(min-width: 1200px)"), narrow = window.matchMedia("(max-width: 900px)");
+  const root = document.documentElement;
+  // A closed menu leaves room for the contents of the page on the right, and could not show them itself.
+  const roomBeside = () => wide.matches || (root.dataset.menu === "closed" && !narrow.matches);
   let menuReady;
 
   // The address of an item: Markdown opens in the lab, other files on GitHub.
@@ -297,6 +302,9 @@
   }
   const lessonsOf = (course) => menu.data.get(course).parts.flatMap((p) => p.items).filter((it) => it.slug);
 
+  // Where a year has lessons, the courses that only have a repo fold into one line below them.
+  const onGitHub = (repos, fold) => fold && repos.length
+    ? `<details class="toc__part"><summary>Yalnız GitHub'da (${repos.length})</summary><div>${repos.map(repoLink).join("")}</div></details>` : repos.map(repoLink).join("");
   const partsHtml = (course) => menu.data.get(course).parts.map((part) =>
     `<details class="toc__part" name="toc-part-${course}"><summary>${esc(part.title)}</summary><ul>${part.items.map((it) => {
       const href = pageOf(course, it), outside = !href.startsWith(LAB);
@@ -317,7 +325,7 @@
     const nav = document.getElementById("toc-list");
     nav.innerHTML = inYear(year).map(({ slug, title }) =>
       `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span><small>${codeOf(slug)}</small>${esc(title)}</span></summary><div>${menu.data.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
-      + reposIn(year).filter((r) => !r.empty).map(repoLink).join("") + waiting(reposIn(year).filter((r) => r.empty))
+      + onGitHub(reposIn(year).filter((r) => !r.empty), inYear(year).length) + waiting(reposIn(year).filter((r) => r.empty))
       || `<p class="toc__note">${year}. sınıf ${PROGRAMS.find((p) => p.id === menu.program).name} dersleri henüz yok.</p>`;
     nav.querySelectorAll(".toc__course").forEach((box) => box.addEventListener("toggle", () => {
       if (!box.open) return;
@@ -343,7 +351,7 @@
       box.querySelectorAll("[data-year]").forEach((b) => {
         const count = inYear(b.dataset.year).length + reposIn(b.dataset.year).length;
         b.querySelector("small").textContent = count ? `${count} ders` : "Henüz yok";
-        b.toggleAttribute("aria-current", b.dataset.year === menu.year);
+        if (b.dataset.year === menu.year) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
       });
       box.querySelectorAll("[data-program]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.program === menu.program));
     };
@@ -358,6 +366,7 @@
       drawCatalog();
       // After the program the year is still to be chosen.
       drop.open = !!pick.dataset.program;
+      if (!drop.open) drop.querySelector("summary").focus();
       panel.open = true;
     });
     document.addEventListener("click", (e) => { if (!box.contains(e.target)) drop.open = false; });
@@ -374,9 +383,9 @@
     document.querySelectorAll(".toc__inside, .onpage").forEach((n) => n.remove());
     const grid = document.querySelector(".lesson-grid");
     if (!menu.inside || !grid) return;
-    const box = document.createElement(wide.matches ? "aside" : "div");
-    box.className = wide.matches ? "onpage" : "toc__inside";
-    if (wide.matches) {
+    const beside = roomBeside(), box = document.createElement(beside ? "aside" : "div");
+    box.className = beside ? "onpage" : "toc__inside";
+    if (beside) {
       box.setAttribute("aria-label", "Bu sayfada");
       box.innerHTML = '<p class="onpage__title">Bu sayfada</p>';
       grid.append(box);
@@ -490,7 +499,7 @@
     const panel = document.querySelector(".toc > details");
     if (!panel) return;
     initYears(panel);
-    const narrow = window.matchMedia("(max-width: 900px)");
+    initSidebar();
     const sync = () => { panel.open = !narrow.matches; markHere(true); };
     sync();
     narrow.addEventListener("change", sync);
@@ -499,6 +508,33 @@
     document.addEventListener("click", (e) => {
       if (narrow.matches && panel.open && (e.target.closest(".toc a, #toc-list button") || !e.target.closest(".toc"))) panel.open = false;
     });
+  }
+
+  // The button before the logo closes the menu and opens it again. The choice holds on every page: the script in <head>
+  // sets data-menu before paint. On a phone the menu is a bar of its own and this button is hidden.
+  function initSidebar() {
+    const toc = document.querySelector(".toc");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "menu-toggle";
+    b.innerHTML = icon('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>', 19);
+    toc.id = "course-menu";
+    b.setAttribute("aria-controls", toc.id);
+    const paint = () => {
+      const open = root.dataset.menu !== "closed";
+      b.setAttribute("aria-expanded", open);
+      b.title = open ? "Menüyü kapat" : "Menüyü aç";
+      b.setAttribute("aria-label", b.title);
+    };
+    menu.show = (open) => {
+      if (open) delete root.dataset.menu; else root.dataset.menu = "closed";
+      store.set("sidebar", open ? "open" : "closed");
+      paint();
+      markHere(open);
+    };
+    b.addEventListener("click", () => menu.show(root.dataset.menu === "closed"));
+    paint();
+    document.querySelector(".navbar__brand").before(b);
   }
 
   /* ── Lab page: the courses of the chosen program that have lessons, what changed last, every other repo, the student projects ── */
@@ -560,12 +596,13 @@
       return href.startsWith(LAB) ? `<a class="home-card" href="${esc(href)}">${body}</a>` : `<button type="button" class="home-card" data-part="${k}">${body}</button>`;
     }).join("");
     root.innerHTML = `<header class="home-head"><h1>${esc(courseOf(course).title)}</h1>${lead ? `<p>${esc(lead)}</p>` : ""}
-      ${start ? `<a class="btn btn--accent" href="${esc(pageOf(course, start))}">${esc(start.title)}</a>` : ""}
-      <a class="btn" href="https://github.com/AkdenizOS/${courseOf(course).repo}" target="_blank" rel="noopener noreferrer">GitHub reposu ↗</a></header><div class="home-cards">${cards}</div>`;
+      <div class="course-actions">${start ? `<a class="btn btn--accent" href="${esc(pageOf(course, start))}">${esc(start.title)}</a>` : ""}
+      <a class="btn" href="https://github.com/AkdenizOS/${courseOf(course).repo}" target="_blank" rel="noopener noreferrer">GitHub reposu ↗</a></div></header><div class="home-cards">${cards}</div>`;
     root.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation();
       menu.program = programOf(course);
       drawYear(yearOf(course));
+      menu.show(true);
       document.querySelector(".toc > details").open = true;
       const part = document.querySelectorAll(`.toc__course[data-slug="${course}"] .toc__part`)[b.dataset.part];
       part.open = true;
@@ -720,7 +757,6 @@
   const MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>';
   const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
   function initTheme() {
-    const root = document.documentElement;
     const dark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
     const saved = () => { try { return localStorage.getItem("lab:theme"); } catch (e) { return null; } };
     const meta = document.querySelector('meta[name="theme-color"]');

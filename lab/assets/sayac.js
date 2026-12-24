@@ -20,7 +20,7 @@ panel.popover = "auto";
 panel.setAttribute("role", "dialog");
 panel.setAttribute("aria-label", "Odak sayacı");
 panel.innerHTML = `<div class="switch" role="group" aria-label="Sayaç seçimi">${Object.entries(modes).map(([id, name]) => `<button type="button" data-mode="${id}">${name}</button>`).join("")}</div>
-  <input class="timer__clock" inputmode="numeric" maxlength="5" autocomplete="off">
+  <input class="timer__clock" name="dakika" inputmode="numeric" maxlength="5" autocomplete="off">
   <p class="timer__task"></p>
   <div class="timer__actions"><button type="button" class="btn btn--accent" data-start></button><button type="button" class="btn" data-reset>Sıfırla</button></div>
   <div class="timer__foot"><span></span><a href="${campus}" target="_blank" rel="noopener">Tam ekran ↗</a></div>`;
@@ -116,7 +116,16 @@ clock.addEventListener("blur", () => {
   const lengths = { ...durations, [round.mode]: minutes };
   save({ ...state, durations: lengths, round: newRound(round.mode, lengths) });
 });
-$("[data-reset]").addEventListener("click", () => save({ ...state, round: newRound(state.round.mode, state.durations) }));
+$("[data-reset]").addEventListener("click", () => {
+  save({ ...state, round: newRound(state.round.mode, state.durations) });
+  $("[data-start]").focus();
+});
+// Opens under its button, as far as the window allows.
+panel.addEventListener("beforetoggle", (e) => {
+  if (e.newState !== "open") return;
+  const page = document.documentElement.clientWidth, width = Math.min(320, page - 24);
+  panel.style.left = `${Math.max(12, Math.min(button.getBoundingClientRect().right - width, page - width - 12))}px`;
+});
 panel.addEventListener("click", (e) => {
   const mode = e.target.closest("[data-mode]")?.dataset.mode;
   if (mode && !begun(state.round)) save({ ...state, round: newRound(mode, state.durations) });
