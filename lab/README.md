@@ -45,7 +45,8 @@ Every page has the same shell, drawn by `lab.js`:
 Under 900 px the menu is a bar that opens over the page.
 
 - **Search (⌘K / Ctrl+K):** the page titles of every course, the repo names, and the full text and questions of the open course from its `lab/arama.json`. The Lab page searches the text of every course.
-- **Katkıda bulun:** a button in the bar of every course page. It opens an issue in the course's repo with the page and its source file filled in. A page names what is on screen in `data-about` on `<main>`, as the quiz does with the open question.
+- **Lab page:** the courses with lessons, the course repos updated last (GitHub API, kept for half an hour, hidden when it does not answer), every other repo and the student projects from `showcase.json`.
+- **Katkıda bulun:** a button in the bar. Outside a course it leads to `contribute.html`, which uses the same shell. In a course it opens an issue in the course's repo with the page and its source file filled in. A page names what is on screen in `data-about` on `<main>`, as the quiz does with the open question.
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
 - **Karışık test (mixed test):** 10 random quizzes fetched from every open lesson. `practice.html?mode=mixed`. Needs a web server (fetch), not `file://`.
 - **Kendini dene özeti:** a table at the end of the page counts answered and first-try-correct quizzes per section.

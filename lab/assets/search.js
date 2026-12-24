@@ -127,6 +127,8 @@
   }
 
   for (const r of Lab.REPOS) add(r.code.toLowerCase(), 0, r.name, r.year ? `Ders reposu${r.empty ? ", henüz boş" : ""}` : "GitHub", r.url, r.alias, r.year ? r.code : "");
+  track(Lab.loadProjects().then((all) => all.forEach((p) =>
+    add("proje", 0, p.title, "Öğrenci projesi", p.url || `https://github.com/${p.repo}`, `${p.blurb} ${(p.tags || []).join(" ")}`))));
 
   Lab.openSearch = () => {
     if (dialog.open) return dialog.close();

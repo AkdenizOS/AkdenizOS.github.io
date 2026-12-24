@@ -277,7 +277,7 @@
     .map((r) => ({ ...r, code: r.year ? r.url.split("/").pop().match(/^[A-Z]+-\w+/)[0] : "Proje", alias: REPO_ALIASES[r.code] || "" }));
   const reposIn = (year) => REPOS.filter((r) => String(r.year) === year && programOf(r.code.toLowerCase()) === menu.program);
   const repoLink = (r) => `<a class="repo-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><span>${r.year ? `<small>${r.code.replace("-", " ")}</small>` : ""}${esc(r.name)}</span><small>↗</small></a>`;
-  const waiting = (repos) => repos.length ? `<details class="toc__part"><summary>Henüz boş (${repos.length})</summary><div>${repos.map(repoLink).join("")}</div></details>` : "";
+  const waiting = (repos) => repos.length ? `<details class="toc__part"><summary>Henüz boş (${repos.length})</summary><div><p class="toc__note">Bu derslerden birini aldıysan ilk notu sen ekle: <a href="${LAB}../contribute.html">nasıl yapılır?</a></p>${repos.map(repoLink).join("")}</div></details>` : "";
   const inYear = (year) => COURSES.filter((c) => yearOf(c.slug) === year && programOf(c.slug) === menu.program);
 
   /* ── Menu on the left: a year and a program switch, their courses, their parts and items; contents of the open page on the right ──
@@ -500,15 +500,54 @@
     });
   }
 
-  /* ── Lab page: the courses of the chosen program that have lessons, then every other repo, by year ── */
+  /* ── Lab page: the courses of the chosen program that have lessons, what changed last, every other repo, the student projects ── */
   function drawCatalog() {
     const box = document.querySelector("[data-catalog]");
-    if (!box) return;
+    if (!box) return null;
     const lessons = YEARS.filter((y) => inYear(y).length).map((y) => `<h2>${y}. sınıf</h2><div class="home-cards">${inYear(y).map((c) =>
       `<a class="home-card" href="${c.slug}/"><small>${codeOf(c.slug)}</small><h3>${esc(c.title)}</h3><p>${esc(c.desc)}</p></a>`).join("")}</div>`).join("");
     const group = (title, repos) => repos.length ? `<h3>${title}</h3><div class="repo-list">${repos.filter((r) => !r.empty).map(repoLink).join("")}</div>${waiting(repos.filter((r) => r.empty))}` : "";
-    box.innerHTML = `${lessons}<h2 id="repolar">Ders repoları</h2><p>Labda henüz dersi olmayan derslerin notları, slaytları ve sınavları GitHub'da.</p>
-      ${YEARS.map((y) => group(`${y}. sınıf`, reposIn(y))).join("")}${group("Öğrenci projeleri", REPOS.filter((r) => !r.year))}`;
+    box.innerHTML = `${lessons}<section id="son" hidden></section>
+      <h2 id="repolar">Ders repoları</h2><p>Labda henüz dersi olmayan derslerin notları, slaytları ve sınavları GitHub'da.</p>
+      ${YEARS.map((y) => group(`${y}. sınıf`, reposIn(y))).join("")}
+      <h2 id="projeler">Öğrenci projeleri</h2><p>Öğrencilerin ders dışında yaptıkları. <a href="../contribute.html#proje">Seninkini de ekle.</a></p>
+      <div class="home-cards" data-projects></div><h3>AkdenizOS'taki projeler</h3><div class="repo-list">${REPOS.filter((r) => !r.year).map(repoLink).join("")}</div>`;
+    return Promise.all([drawRecent(box.querySelector("#son")), drawProjects(box.querySelector("[data-projects]"))]);
+  }
+
+  // showcase.json: students add their own projects there with a pull request.
+  let projects;
+  const loadProjects = () => projects ||= fetch(`${LAB}../showcase.json`, { cache: "no-cache" }).then((r) => r.json()).then((d) => d.projects);
+  async function drawProjects(box) {
+    try {
+      box.innerHTML = (await loadProjects()).map((p) =>
+        `<a class="home-card" href="${esc(p.url || `https://github.com/${p.repo}`)}" target="_blank" rel="noopener noreferrer"><small>${esc(p.repo.split("/")[0])}</small><h3>${esc(p.title)}</h3><p>${esc(p.blurb)}</p></a>`).join("");
+    } catch (e) { box.remove(); }
+  }
+
+  // The course repos pushed to last. GitHub allows 60 of these requests an hour per address, which a class on the
+  // campus network can use up: the answer is kept for half an hour, and without one the section stays hidden.
+  async function drawRecent(box) {
+    try {
+      let last = store.get("recent", null);
+      if (!last || Date.now() - last.at > 30 * 60 * 1000) {
+        const response = await fetch("https://api.github.com/orgs/AkdenizOS/repos?sort=pushed&per_page=20");
+        if (!response.ok) throw new Error(response.status);
+        last = { at: Date.now(), repos: (await response.json()).map((r) => ({ name: r.name, at: r.pushed_at })) };
+        store.set("recent", last);
+      }
+      const days = (at) => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+      const when = new Intl.RelativeTimeFormat("tr", { numeric: "auto" });
+      const rows = last.repos.map(({ name, at }) => {
+        const course = COURSES.find((c) => c.repo === name), other = REPOS.find((r) => r.year && r.url.endsWith("/" + name));
+        if (!course && !other) return "";
+        const [href, code, title] = course ? [`${course.slug}/`, codeOf(course.slug), course.title] : [other.url, other.code.replace("-", " "), other.name];
+        return `<a class="repo-link" href="${esc(href)}"${course ? "" : ' target="_blank" rel="noopener noreferrer"'}><span><small>${code}</small>${esc(title)}</span><small>${when.format(-days(at), "day")}</small></a>`;
+      }).filter(Boolean).slice(0, 6);
+      if (!rows.length) return;
+      box.innerHTML = `<h2>Son güncellenenler</h2><div class="repo-list">${rows.join("")}</div>`;
+      box.hidden = false;
+    } catch (e) { /* stays hidden */ }
   }
 
   /* ── Course home: one card per part of the menu ── */
@@ -520,7 +559,8 @@
       return href.startsWith(LAB) ? `<a class="home-card" href="${esc(href)}">${body}</a>` : `<button type="button" class="home-card" data-part="${k}">${body}</button>`;
     }).join("");
     root.innerHTML = `<header class="home-head"><h1>${esc(courseOf(course).title)}</h1>${lead ? `<p>${esc(lead)}</p>` : ""}
-      ${start ? `<a class="btn btn--accent" href="${esc(pageOf(course, start))}">${esc(start.title)}</a>` : ""}</header><div class="home-cards">${cards}</div>`;
+      ${start ? `<a class="btn btn--accent" href="${esc(pageOf(course, start))}">${esc(start.title)}</a>` : ""}
+      <a class="btn" href="https://github.com/AkdenizOS/${courseOf(course).repo}" target="_blank" rel="noopener noreferrer">GitHub reposu ↗</a></header><div class="home-cards">${cards}</div>`;
     root.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation();
       menu.program = programOf(course);
@@ -532,17 +572,19 @@
     }));
   }
 
-  /* ── "Katkıda bulun": opens an issue in the course's repo, with the page and its source file filled in ──
+  /* ── "Katkıda bulun": outside a course, the page that explains how. In a course it opens an issue in the course's repo, with the page and its source file filled in ──
      A page can name what is on screen in data-about on <main>, as the quiz does with the open question. */
   function initContribute(course) {
     const search = document.querySelector(".search-button");
     if (!search) return;
     const a = document.createElement("a");
     a.className = "contribute";
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
     a.innerHTML = `${icon('<path d="M4 20h4L19 9l-4-4L4 16ZM13 7l4 4"/>', 17)}<span>Katkıda bulun</span>`;
     a.setAttribute("aria-label", "Katkıda bulun");
+    search.before(a);
+    if (!course) { a.href = `${LAB}../contribute.html`; return; }
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
     a.title = "Hata bildir ya da öneri yaz: ders reposunda bir issue açılır";
     const base = `https://github.com/AkdenizOS/${courseOf(course).repo}/issues/new`;
     a.href = base;
@@ -556,7 +598,6 @@
       a.href = `${base}?${new URLSearchParams({ title: `${name}: `, body })}`;
     };
     for (const type of ["pointerdown", "focus"]) a.addEventListener(type, fill);
-    search.before(a);
   }
 
   /* ── Search: ⌘K or Ctrl+K. The dialog and its index load on first use. ── */
@@ -710,18 +751,20 @@
   // menu() resolves to the course's data once the page has loaded.
   const Lab = window.Lab = {
     stepper, arrayView, codeView, renderMath, store, repo, here, outline, pageOf, codeOf, loadCourse, initLesson, initHome,
-    COURSES, REPOS, menu: () => menuReady, course: () => menu.course,
+    COURSES, REPOS, loadProjects, menu: () => menuReady, course: () => menu.course,
   };
 
   document.addEventListener("DOMContentLoaded", () => {
     initSearch();
     initTheme();
-    const page = document.querySelector("[data-course]");
-    const catalog = document.querySelector("[data-catalog]");
-    if (page || catalog) initMenu(page?.dataset.course);
-    drawCatalog();
-    if (catalog && location.hash) document.querySelector(location.hash)?.scrollIntoView();
-    if (page) initContribute(page.dataset.course);
+    const course = document.querySelector("[data-course]")?.dataset.course;
+    initMenu(course);
+    initContribute(course);
+    const gaps = document.querySelector("[data-waiting]");
+    if (gaps) gaps.innerHTML = REPOS.filter((r) => r.empty).map(repoLink).join("");
+    const toHash = () => location.hash && document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    // The sections above the target fill in later and push it down.
+    if (drawCatalog()?.then(toHash)) toHash();
     const article = document.querySelector("article.lesson[data-lesson]");
     if (article) initLesson(article);
     const practice = document.querySelector("[data-practice]");

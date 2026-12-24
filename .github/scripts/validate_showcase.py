@@ -2,7 +2,7 @@
 """Validate showcase.json on a pull request.
 
 Catches the entries that would render as a broken card: a repo that does
-not exist, is private, is a fork, or a colour outside the palette. Also
+not exist, is private or is a fork. Also
 checks the entry belongs to the person opening the pull request, since
 the showcase is meant to list your own work.
 
@@ -17,8 +17,7 @@ import sys
 import urllib.error
 import urllib.request
 
-PALETTE = {"navy", "sea", "teal", "moss", "amber", "sun", "rust", "plum"}
-REQUIRED = ("repo", "title", "blurb", "color")
+REQUIRED = ("repo", "title", "blurb")
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 MAX_BLURB = 160
 
@@ -71,12 +70,6 @@ def main():
         if not REPO_RE.match(repo):
             errors.append(f'{label}: "repo" must look like owner/name')
             continue
-
-        if project["color"] not in PALETTE:
-            errors.append(
-                f"{repo}: colour '{project['color']}' is not in the palette "
-                f"({', '.join(sorted(PALETTE))})"
-            )
 
         if len(project["blurb"]) > MAX_BLURB:
             errors.append(

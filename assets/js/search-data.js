@@ -1,7 +1,7 @@
 /* ============================================================
    REPOSITORIES — AkdenizOS
-   Every public repository: the lab's menu, its search and the
-   list of empty courses on contribute.html read it from here.
+   Every public repository: the lab's menu, its search, the Lab
+   page and contribute.html read it from here.
    year is 0 for student projects. empty marks a course whose
    repo holds only a README; remove it when material arrives.
    ============================================================ */
