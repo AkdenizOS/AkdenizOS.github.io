@@ -45,7 +45,8 @@
   async function load() {
     for (const url of URLS) {
       try {
-        const response = await fetch(url);
+        // no-cache revalidates by ETag, so a reload shows new questions without waiting for the browser's copy to expire.
+        const response = await fetch(url, { cache: "no-cache" });
         if (response.ok) return await response.json();
       } catch (e) { /* try the next source */ }
     }
