@@ -14,7 +14,7 @@
   const narrow = matchMedia("(max-width: 860px)");
   const el = (id) => document.getElementById(id);
 
-  let topics, byId, order, attempts, chance;
+  let topics, byId, order, attempts;
   // answers maps a question id to the chosen option's text, so reordering options in the source keeps it valid.
   let state = { current: null, answers: {}, flags: {} };
 
@@ -37,47 +37,6 @@
   const rightText = (q) => q.options[q.answer];
   const isRight = (id) => state.answers[id] === rightText(byId[id]);
   const asked = (q) => q.sources.filter((s) => attempts.includes(s)).length;
-  /* Chance that a question is in one 25-question draw, by question id.
-     Video: each attempt takes a fixed number per video, and how often questions came up fits a uniform
-     draw within the video, so a question asked often is no likelier than its neighbours.
-     KOSGEB: one quota covers all chapters, and chapters do not come up equally. A chapter's share is its
-     draw count pulled towards the average (gamma-Poisson, strength from the method of moments), spread
-     over an equal part of the pool. We know only part of that pool; Chao1 estimates its size from the
-     questions seen once and twice. */
-  function chances(pool) {
-    const result = {};
-    const sum = (list) => list.reduce((a, b) => a + b, 0);
-    const quota = (qs) => Math.max(...attempts.map((a) => qs.filter((q) => q.sources.includes(a)).length));
-    const byTopic = (group) => pool.topics.filter((t) => t.group === group).map((t) => pool.questions.filter((q) => q.topic === t.id));
-    byTopic("video").forEach((qs) => qs.forEach((q) => { result[q.id] = quota(qs) / qs.length; }));
-
-    const chapters = byTopic("kosgeb"), kosgeb = chapters.flat();
-    const seen = (n) => kosgeb.filter((q) => asked(q) === n).length;
-    const size = Math.max(kosgeb.length, kosgeb.length - seen(0) + seen(1) ** 2 / (2 * Math.max(seen(2), 1)));
-    const draws = chapters.map((qs) => sum(qs.map(asked)));
-    const mean = sum(draws) / draws.length;
-    const variance = sum(draws.map((d) => (d - mean) ** 2)) / (draws.length - 1);
-    const pull = variance > mean ? mean ** 2 / (variance - mean) : Infinity;
-    chapters.forEach((qs, i) => {
-      const weight = pull === Infinity ? 1 : (draws[i] + pull) / (mean + pull);
-      qs.forEach((q) => { result[q.id] = weight * quota(kosgeb) / size; });
-    });
-    return result;
-  }
-  // The exponent keeps the small KOSGEB differences visible next to the video questions.
-  function tint(element, value) {
-    element.style.setProperty("--chance", value);
-    element.style.setProperty("--tint", `${75 * value ** 0.7}%`);
-    return element;
-  }
-  const percent = (id) => `~%${Math.round(100 * chance[id])}`;
-  function chanceBar(id) {
-    const box = node("div", "chance"), bar = node("div", "chance__bar");
-    tint(box, chance[id]);
-    bar.append(node("span"));
-    box.append(node("span", "", `Finalde çıkma ihtimali ${percent(id)}`), bar);
-    return box;
-  }
   function counts(ids) {
     const done = ids.filter((id) => id in state.answers);
     return { done: done.length, right: done.filter(isRight).length };
@@ -102,14 +61,6 @@
       ids: pool.questions.filter((q) => q.topic === t.id).sort((a, b) => asked(b) - asked(a)).map((q) => q.id),
     })).filter((t) => t.ids.length);
     order = topics.flatMap((t) => t.ids);
-    chance = chances(pool);
-    const levels = [...new Set(order.map((id) => chance[id]))].sort((a, b) => b - a);
-    const isVideo = (value) => order.some((id) => chance[id] === value && byId[id].topic.startsWith("video"));
-    const videoLevels = levels.filter(isVideo), chapterLevels = levels.filter((v) => !isVideo(v));
-    const round = (value) => Math.round(100 * value);
-    el("legend").replaceChildren(
-      ...videoLevels.map((v) => tint(node("span", "tint", `~%${round(v)}`), v)),
-      tint(node("span", "tint", `KOSGEB ~%${round(chapterLevels.at(-1))}-${round(chapterLevels[0])}`), chapterLevels[0]));
     try {
       const saved = JSON.parse(localStorage.getItem(STORE)) || {};
       for (const [id, text] of Object.entries(saved.answers || {})) if (byId[id]?.options.includes(text)) state.answers[id] = text;
@@ -132,12 +83,11 @@
       const jumps = node("div", "jumps");
       t.ids.forEach((id) => {
         const n = ++number;
-        const b = button("jump tint", n, () => go(id));
-        tint(b, chance[id]);
+        const b = button("jump", n, () => go(id));
         const answered = id in state.answers;
         if (answered) b.classList.add(isRight(id) ? "is-correct" : "is-wrong");
         if (state.flags[id]) b.classList.add("is-flagged");
-        b.setAttribute("aria-label", `Soru ${n}, ${answered ? (isRight(id) ? "doğru" : "yanlış") : "cevapsız"}${state.flags[id] ? ", işaretli" : ""}, finalde çıkma ihtimali ${percent(id)}`);
+        b.setAttribute("aria-label", `Soru ${n}, ${answered ? (isRight(id) ? "doğru" : "yanlış") : "cevapsız"}${state.flags[id] ? ", işaretli" : ""}`);
         if (id === current) b.setAttribute("aria-current", "step");
         jumps.append(b);
       });
@@ -169,7 +119,6 @@
     el("state").textContent = !answered ? "Henüz cevaplanmadı" : right ? "Doğru" : "Yanlış";
     el("grade").textContent = answered ? `1,00 üzerinden ${right ? "1,00" : "0,00"}` : "1,00 puan";
     el("asked").textContent = `${attempts.length} denemede ${asked(q)} kez çıktı`;
-    el("chance").replaceChildren(chanceBar(id));
     el("flag").textContent = state.flags[id] ? "İşareti kaldır" : "Soruyu işaretle";
     el("flag").setAttribute("aria-pressed", Boolean(state.flags[id]));
     el("stem").textContent = q.stem;
@@ -249,7 +198,7 @@
     const more = node("details");
     more.append(node("summary", "", "Açıklama"), node("p", "", q.why),
       ...(q.note ? [node("p", "", "Dikkat: " + q.note)] : []), node("p", "", "Kaynak: " + q.ref));
-    card.append(node("p", "meta", `Soru ${order.indexOf(id) + 1} · ${attempts.length} denemede ${asked(q)} kez çıktı`), chanceBar(id), stem, list, more);
+    card.append(node("p", "meta", `Soru ${order.indexOf(id) + 1} · ${attempts.length} denemede ${asked(q)} kez çıktı`), stem, list, more);
     return card;
   }
 
