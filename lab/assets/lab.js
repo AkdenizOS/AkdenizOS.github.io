@@ -330,16 +330,16 @@
     markHere(true);
   }
 
-  // The year and program switches at the foot of the menu; on a phone they sit at the end of the menu bar.
+  // One line at the foot of the menu, "CSE · 1. sınıf", opens the choice of program and year; on a phone it ends the menu bar.
   function initYears(panel) {
     const box = document.createElement("div");
     box.className = "toc__year";
-    box.innerHTML = `<details><summary aria-label="Sınıf seç"><span></span></summary><div>${YEARS.map((y) =>
-      `<button type="button" data-year="${y}"><span>${y}. sınıf</span><small></small></button>`).join("")}</div></details>
-      <div class="switch" role="group" aria-label="Bölüm seç">${PROGRAMS.map((p) => `<button type="button" data-program="${p.id}">${icon(p.icon, 18)}${p.name}</button>`).join("")}</div>`;
+    box.innerHTML = `<details><summary><span></span></summary><div>
+      <div class="switch" role="group" aria-label="Bölüm seç">${PROGRAMS.map((p) => `<button type="button" data-program="${p.id}">${icon(p.icon, 18)}${p.name}</button>`).join("")}</div>${YEARS.map((y) =>
+      `<button type="button" data-year="${y}"><span>${y}. sınıf</span><small></small></button>`).join("")}</div></details>`;
     const drop = box.firstChild;
     menu.paintSwitches = () => {
-      box.querySelector("summary span").textContent = `${menu.year}. sınıf`;
+      box.querySelector("summary span").textContent = `${PROGRAMS.find((p) => p.id === menu.program).name} · ${menu.year}. sınıf`;
       box.querySelectorAll("[data-year]").forEach((b) => {
         const count = inYear(b.dataset.year).length + reposIn(b.dataset.year).length;
         b.querySelector("small").textContent = count ? `${count} ders` : "Henüz yok";
@@ -356,7 +356,8 @@
       menu.program = program;
       drawYear(year);
       drawCatalog();
-      drop.open = false;
+      // After the program the year is still to be chosen.
+      drop.open = !!pick.dataset.program;
       panel.open = true;
     });
     document.addEventListener("click", (e) => { if (!box.contains(e.target)) drop.open = false; });
@@ -757,6 +758,10 @@
   document.addEventListener("DOMContentLoaded", () => {
     initSearch();
     initTheme();
+    const timer = document.createElement("script");
+    timer.type = "module";
+    timer.src = `${LAB}assets/sayac.js${VERSION}`;
+    document.head.append(timer);
     const course = document.querySelector("[data-course]")?.dataset.course;
     initMenu(course);
     initContribute(course);

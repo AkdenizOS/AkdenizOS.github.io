@@ -38,13 +38,14 @@ In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, 
 
 Every page has the same shell, drawn by `lab.js`:
 
-- **Left, the menu:** the year and program (CSE / AIE) switches at the foot, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens. Courses without lessons link to their repos on GitHub, those with an empty repo under "Henüz boş"; add a repo or clear its `empty` flag in `assets/js/search-data.js`.
+- **Left, the menu:** one line at the foot that opens the choice of program (CSE / AIE) and year, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens. Courses without lessons link to their repos on GitHub, those with an empty repo under "Henüz boş"; add a repo or clear its `empty` flag in `assets/js/search-data.js`.
 - **Middle, the page.**
 - **Right, "Bu sayfada":** the sections or question numbers of the open page. Under 1200 px they move into the menu, under the page's own item. Lessons and notes fill it by themselves; another page calls `Lab.here(page, Lab.outline([{ id, title, sub }]))`.
 
 Under 900 px the menu is a bar that opens over the page.
 
 - **Search (⌘K / Ctrl+K):** the page titles of every course, the repo names, and the full text and questions of the open course from its `lab/arama.json`. The Lab page searches the text of every course.
+- **Odaklan (focus timer):** `sayac.js`, a button in the bar. It shares its rules (`campus/timer.js`) and its record (`localStorage` `akdenizos-odak`) with the campus timer at `/campus/#sayac`. A focus round started on a course page counts for that course.
 - **Lab page:** the courses with lessons, the course repos updated last (GitHub API, kept for half an hour, hidden when it does not answer), every other repo and the student projects from `showcase.json`.
 - **Katkıda bulun:** a button in the bar. Outside a course it leads to `contribute.html`, which uses the same shell. In a course it opens an issue in the course's repo with the page and its source file filled in. A page names what is on screen in `data-about` on `<main>`, as the quiz does with the open question.
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
