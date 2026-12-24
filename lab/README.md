@@ -38,6 +38,10 @@ Each course opens on its first core topic. The desktop sidebar and mobile topic 
 
 The start view has a search box, the quiz pool, and below it one entry per group in the extra questions file. The pool holds only questions known to have appeared in a quiz; progress is stored by question id, so it survives a question moving from an extra group to the pool.
 
+## Video notes page (CSE 483)
+
+`cse-483/video-notlari.html` shows the illustrated notes on the 15 course videos. It reads the pages, their stylesheet and their images at page load from `resources/videos/` (English) and `resources/videos/tr/` (Turkish) in the course repo, with jsDelivr as the fallback. Edit the notes there; this repo needs no commit.
+
 ## Writing a lesson
 
 Copy `cse-301/asymptotics.html` and keep its head, navbar, course topic sidebar, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
