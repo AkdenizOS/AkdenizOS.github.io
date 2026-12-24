@@ -1,33 +1,12 @@
-/* CSE 483 Entrepreneurship — lesson list for the course page and the lesson footers.
-   The KOSGEB units open the list because the midterm and the final are drawn from the KOSGEB training; each runs book → videos → LMS quizzes.
-   The course topics follow, in syllabus-week order with the TTE01x videos.
+/* CSE 483 Entrepreneurship: the interactive topic lessons, in syllabus-week order with the TTE01x videos.
+   Questions, KOSGEB notes and video notes have their own pages, listed in index.html.
    status: "open" | "soon". sections is the planned count shown before a visit. */
 window.LAB_COURSES = window.LAB_COURSES || {};
 window.LAB_COURSES["cse-483"] = {
   code: "CSE 483",
   title: "Entrepreneurship",
   repo: "https://github.com/AkdenizOS/CSE-483-Entrepreneurship",
-  // Optional countdown on the course page; it hides itself once the date has passed.
-  exam: { name: "KOSGEB vize", label: "5 Kas 15:30", date: "2026-11-05T15:30:00+03:00" },
   lessons: [
-    { slug: "kosgeb-kitap-notlari", unit: "KOSGEB vize: Geleneksel Girişimcilik", lecture: "Bölüm 1–8", title: "KOSGEB kitap notları: ezber listeleri ve 80 kitap sorusu", min: 90, sections: 8, status: "open",
-      desc: "El Kitabı'nın 1–8. bölümleri: bir bakışta özet, ezberlenecek listeler ve sayılar, karıştırılabilecekler, kitabın kendi soruları. 📖 Kitap.", tags: ["Vize"] },
-    { slug: "kosgeb-video-ozetleri", unit: "KOSGEB vize: Geleneksel Girişimcilik", lecture: "LMS", title: "KOSGEB video özetleri", min: 45, sections: 8, status: "open",
-      desc: "Eğitimdeki 23 videonun bölüm bölüm özeti: tanımlar, listeler, sayılar ve örnekler. 🎬 Video.", tags: ["Vize"] },
-    { slug: "kosgeb-lms-sinavlari", unit: "KOSGEB vize: Geleneksel Girişimcilik", lecture: "LMS", title: "KOSGEB bölüm sonu sınavları: 80 soru", min: 40, sections: 8, status: "open",
-      desc: "Geleneksel Girişimcilik eğitiminin sekiz bölüm sonu sınavından 80 soru, doğru cevapları ve gerekçeleriyle. 📝 LMS sınavı.", tags: ["Vize"] },
-    { slug: "kosgeb-hazirlik", unit: "KOSGEB vize: Geleneksel Girişimcilik", lecture: "5 Kas", title: "KOSGEB eğitimi hazırlık: soru bankası ve terimler", min: 45, sections: 9, status: "open",
-      desc: "Eğitim hakkında bilinenler, 16 gerçek sorunun tuzakları, konulara göre KOSGEB tarzı soru bankası ve TR↔EN terim kartları.", tags: ["Vize"] },
-    { slug: "kosgeb-ileri-kitap-notlari", unit: "KOSGEB final: İleri Girişimcilik", lecture: "Bölüm 9–16", title: "KOSGEB kitap notları (İleri): ezber listeleri ve 80 kitap sorusu", min: 90, sections: 8, status: "open",
-      desc: "El Kitabı'nın 9–16. bölümleri: bir bakışta özet, ezberlenecek listeler ve sayılar, karıştırılabilecekler, kitabın kendi soruları. 📖 Kitap.", tags: ["Final"] },
-    { slug: "kosgeb-ileri-video-ozetleri", unit: "KOSGEB final: İleri Girişimcilik", lecture: "LMS", title: "KOSGEB video özetleri (İleri)", min: 40, sections: 8, status: "open",
-      desc: "İleri Girişimcilik eğitimindeki 17 videonun bölüm bölüm özeti: tanımlar, listeler, sayılar ve örnekler. 🎬 Video.", tags: ["Final"] },
-    { slug: "kosgeb-ileri-lms-sinavlari", unit: "KOSGEB final: İleri Girişimcilik", lecture: "LMS", title: "KOSGEB bölüm sonu sınavları (İleri): 80 soru", min: 40, sections: 8, status: "open",
-      desc: "İleri Girişimcilik eğitiminin sekiz bölüm sonu sınavından (Bölüm 9–16) 80 soru, doğru cevapları ve gerekçeleriyle. 📝 LMS sınavı.", tags: ["Final"] },
-    { slug: "quiz-havuzu", unit: "KOSGEB final: İleri Girişimcilik", lecture: "Moodle", title: "Quiz soru havuzu", min: 90, sections: 1, status: "open",
-      desc: "Moodle quizlerinde çıkmış sorular, kaç kez sorulduklarıyla; ayrı gruplarda quizlerde görülmemiş ek KOSGEB ve video soruları.", tags: ["Final"] },
-    { slug: "video-notlari", unit: "Girişimci ve fırsat", lecture: "TTE01x 01–15", title: "Ders videolarının notları (Türkçe ve İngilizce)", min: 159, sections: 1, status: "open",
-      desc: "Entrepreneurship for Engineers dersinin 15 videosu: baştan sona yazılı anlatım, videodan kareler, zaman damgaları ve terimler.", tags: ["Final"] },
     { slug: "girisimcilik-nedir", unit: "Girişimci ve fırsat", lecture: "W1–W2", title: "Girişimcilik nedir: türler ve myth'ler", min: 43, sections: 9, status: "open",
       desc: "Entrepreneur, manager ve investor farkı, girişimcilik türleri, KOBİ sınıflandırması, yeni işler neden batar, girişimcilik myth'leri.", tags: ["Eski KOSGEB sorusu"] },
     { slug: "firsat-yaraticilik-yenilik", unit: "Girişimci ve fırsat", lecture: "W3", title: "İş fırsatı, yaratıcılık ve innovation", min: 41, sections: 9, status: "open",

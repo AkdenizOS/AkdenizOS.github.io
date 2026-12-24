@@ -8,7 +8,7 @@ lab/
   assets/lab.css          lab components on top of assets/css/tokens.css
   assets/lab.js           course navigation, progress, quizzes, stepper, array/code views
   assets/catalog.css      Lab directory layout
-  <course>/index.html     redirect to the first core topic
+  <course>/index.html     redirect to the first core topic (CSE 483: home page)
   <course>/course.js      lesson list: slug, unit, lecture, title, minutes, description, tags
   <course>/<slug>.html    one lesson
 ```
@@ -25,22 +25,30 @@ In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, 
 
 ## Lesson navigation and study features
 
-Each course opens on its first core topic. The desktop sidebar and mobile topic disclosure list the topics in course.js order, including the final review. The selected topic is marked with aria-current.
+Each course opens on its first core topic; CSE 483 opens on its own home page. The desktop sidebar and mobile topic disclosure list the topics in course.js order, including the final review. The selected topic is marked with aria-current.
 
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
 - **Karışık test (mixed test):** 10 random quizzes fetched from every open lesson. `practice.html?mode=mixed`. Needs a web server (fetch), not `file://`.
 - **Kendini dene özeti:** a table at the end of the page counts answered and first-try-correct quizzes per section.
 - **Past exam boxes:** `<div class="box box--exam" data-exam="<id>">` marks a past exam question placed in the section that teaches what it needs, with hints and a worked solution.
 
-## Quiz pool page (CSE 483)
+## CSE 483 pages
 
-`cse-483/quiz-havuzu.html` looks like a Moodle attempt and uses its own CSS and JS instead of `lab.css` and `lab.js`. It reads two files at page load from the `main` branch of the course repo, with jsDelivr as the fallback: `exams/2026-2027-quiz-havuzu/sorular.json` and `exams/2026-2027-ek-sorular/sorular.json`. Add or fix questions there; this repo needs no commit.
+The CSE 483 home, `cse-483/index.html`, lists four parts:
 
-The start view has a search box, the quiz pool, and below it one entry per group in the extra questions file. The pool holds only questions known to have appeared in a quiz; progress is stored by question id, so it survives a question moving from an extra group to the pool.
+| Part | Page | Read from the course repo |
+|------|------|---------------------------|
+| Sorular | `quiz-havuzu.html` | `exams/2026-2027-quiz-havuzu/sorular.json`, `exams/2026-2027-ek-sorular/sorular.json` |
+| KOSGEB | `kosgeb.html`, one chapter with `?bolum=9` | `kosgeb/geleneksel/*.md`, `kosgeb/ileri/*.md` |
+| Ders videoları | `video-notlari.html` | `resources/videos/` (English), `resources/videos/tr/` (Turkish) |
+| Konu dersleri | the lessons in `course.js` | nothing, they live here |
 
-## Video notes page (CSE 483)
+**The course repo is the source of truth.** Write and fix questions, KOSGEB notes and video notes in [CSE-483-Entrepreneurship](https://github.com/AkdenizOS/CSE-483-Entrepreneurship), never here. `repo.js` reads them at page load from its `main` branch, with jsDelivr as the fallback, so a push there needs no commit here. Only the interactive lessons are kept in this repo, because their animations depend on `lab.js`.
 
-`cse-483/video-notlari.html` shows the illustrated notes on the 15 course videos. It reads the pages, their stylesheet and their images at page load from `resources/videos/` (English) and `resources/videos/tr/` (Turkish) in the course repo, with jsDelivr as the fallback. Edit the notes there; this repo needs no commit.
+The first three parts share the Moodle look of `moodle.css` (the video notes bring their own stylesheet) and do not load `lab.css` or `lab.js`.
+
+- **Sorular:** the quiz pool holds only questions known to have appeared in a quiz; extra questions stay in their own groups below it. `#kosgeb-09` opens all questions of one chapter, and that is where a chapter note links. Progress is stored by question id, so it survives a question moving to the pool.
+- **`kosgeb-*.html`:** redirects for shared links to the chapter in `kosgeb.html`.
 
 ## Writing a lesson
 
