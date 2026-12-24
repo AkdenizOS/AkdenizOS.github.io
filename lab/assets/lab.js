@@ -526,13 +526,14 @@
   /* ── "Katkıda bulun": opens an issue in the course's repo, with the page and its source file filled in ──
      A page can name what is on screen in data-about on <main>, as the quiz does with the open question. */
   function initContribute(course) {
-    const crumbs = document.querySelector(".lab-crumbs");
-    if (!crumbs) return;
+    const search = document.querySelector(".search-button");
+    if (!search) return;
     const a = document.createElement("a");
-    a.className = "btn btn--sm contribute";
+    a.className = "contribute";
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.textContent = "Katkıda bulun";
+    a.innerHTML = `${icon('<path d="M4 20h4L19 9l-4-4L4 16ZM13 7l4 4"/>', 17)}<span>Katkıda bulun</span>`;
+    a.setAttribute("aria-label", "Katkıda bulun");
     a.title = "Hata bildir ya da öneri yaz: ders reposunda bir issue açılır";
     const base = `https://github.com/AkdenizOS/${courseOf(course).repo}/issues/new`;
     a.href = base;
@@ -546,7 +547,7 @@
       a.href = `${base}?${new URLSearchParams({ title: `${name}: `, body })}`;
     };
     for (const type of ["pointerdown", "focus"]) a.addEventListener(type, fill);
-    crumbs.append(a);
+    search.before(a);
   }
 
   /* ── Search: ⌘K or Ctrl+K. The dialog and its index load on first use. ── */
