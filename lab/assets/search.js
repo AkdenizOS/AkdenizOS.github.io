@@ -119,7 +119,7 @@
     add(c.slug, 0, c.title, "Ders", new URL(`../${c.slug}/`, document.currentScript.src).href, c.desc);
     track(Lab.loadCourse(c.slug).then(({ parts }) => parts.forEach((p) => p.items.forEach((it) =>
       add(c.slug, 0, it.title, p.title, Lab.pageOf(c.slug, it), it.desc || "")))));
-    if (c.inRepo && (!Lab.course() || Lab.course() === c.slug)) {
+    if (!Lab.course() || Lab.course() === c.slug) {
       track(Lab.repo(c.slug).json("lab/arama.json").then((rows) => rows.forEach(([page, title, address, text]) =>
         add(c.slug, page === "Soru" ? 2 : 1, title, page, Lab.pageOf(c.slug, { page: address }), text))));
     }

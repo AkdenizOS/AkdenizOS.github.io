@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     article.dataset.lesson = item.slug;
     main.replaceChildren(page, node("nav", { className: "lesson-foot" }));
     // A lesson's own script builds its widgets first; lab:ready tells it that the shared parts are in place.
-    for (const s of scripts) document.body.append(node("script", { textContent: s.textContent }));
+    for (const s of scripts) document.body.append(node("script", { type: s.type, id: s.id, textContent: s.textContent }));
     Lab.initLesson(article);
     article.dispatchEvent(new Event("lab:ready"));
   }

@@ -5,13 +5,13 @@ Interactive course pages served at `akdenizos.org/lab/`. Plain static HTML: no b
 ```
 lab/
   index.html              every course, by year
-  assets/lab.css          lab components on top of assets/css/tokens.css
+  assets/lab.css          the home page's colours and type, and the lab components
   assets/lab.js           list of courses, menu, search button, progress, quizzes, stepper, array/code views
   assets/reader.js        opens a course's lessons, notes and home from its own repo
   assets/search.js        the search dialog, loaded on first use
 ```
 
-**The course's own repo is the source of truth.** CSE 321 and CSE 483 (`inRepo: true` in `lab.js`) keep their menu, lessons and notes there and only have a reader page here:
+**The course's own repo is the source of truth.** A course keeps its menu, lessons and notes there and only has a reader page here:
 
 ```
 <course repo>/lab/menu.json     menu: parts and their pages
@@ -21,15 +21,15 @@ lab/<course>/index.html         reader: ?konu=<slug> is a lesson, ?not=<file>.md
 lab/<course>/<slug>.html        redirect for shared links
 ```
 
-The other courses still have their lessons here, in `<course>/course.js` (slug, unit, lecture, title, minutes, description, tags) and `<course>/<slug>.html`. Their `index.html` redirects to the first topic.
-
-GitHub Pages caches assets for 4 hours, so every page loads `lab.css`, `lab.js`, `reader.js` and `course.js` with a `?v=N` query (`search.js` takes the one of `lab.js`). Raise N in all pages whenever one of those files changes.
+GitHub Pages caches assets for 4 hours, so every page loads `lab.css`, `lab.js` and `reader.js` with a `?v=N` query (`search.js` takes the one of `lab.js`). Raise N in all pages whenever one of those files changes.
 
 Progress is kept in `localStorage` under `lab:<course>/<slug>/…`. No accounts, nothing leaves the browser.
 
-## Dark mode
+## Colours, type and dark mode
 
-Every page carries a one-line script in `<head>`, right after the `lab.css` link, that sets `data-theme` on `<html>` before paint: the saved choice in `localStorage` `lab:theme` (`"dark"` / `"light"`), otherwise the system setting. `lab.js` adds the ☾/☀ toggle to the navbar. `lab.css` redefines the colour tokens under `:root[data-theme="dark"]` (screen only, prints stay light), including the raw ramps (`--stone-*`, `--blue-*`, `--ink-*`), so widgets follow the theme as long as they use tokens. The dark palette follows Material's dark theme guidance: `#121212` instead of black, ~87% white text, desaturated 200-tone colours, and a calm blue accent instead of orange.
+The lab looks like the home page: warm paper, deep sea ink, one teal for links, Lora headings and Manrope text. The source of those values is `design-system/tokens.css`; the top of `lab.css` gives them the token names the lessons use (`--bg`, `--fg`, `--accent`, and the raw ramps `--stone-*`, `--blue-*`, `--ink-*`). `--blue-*` is the teal ramp. Orange marks past exam questions and pointers only.
+
+Every page carries a one-line script in `<head>`, right after the `lab.css` link, that sets `data-theme` on `<html>` before paint: the saved choice in `localStorage` `lab:theme` (`"dark"` / `"light"`), otherwise the system setting. `lab.js` adds the toggle to the navbar. `lab.css` redefines the tokens under `:root[data-theme="dark"]` with the home page's night colours (screen only, prints stay light), so widgets follow the theme as long as they use tokens.
 
 In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, `--bad`, `--warn`, `--violet`, `--info`, `--hot` with `-bg` tints, and code blocks use `--code-bg`. Text on an `--accent`, `--blue-600`, `--ok` or `--bad` fill uses `var(--fg-on-accent)` (white in light, dark in dark mode, because those fills turn pastel). A colour with no token takes `light-dark(<light>, <dark pastel>)`. Canvas drawings cannot use `var()`: read tokens with `getComputedStyle(…).getPropertyValue("--token")` or keep a light/dark colour set, and redraw on `document.addEventListener("lab:theme", draw)`, which `lab.js` fires when the theme changes.
 
@@ -37,25 +37,25 @@ In lessons write colours as `var(--…)`, never hex: status colours are `--ok`, 
 
 Every page has the same shell, drawn by `lab.js`:
 
-- **Left, the menu:** the year switch at the foot, the year's courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year. Another course's menu loads when its accordion opens.
+- **Left, the menu:** the year and program (CSE / AI) switches at the foot, their courses, and inside each course its parts and their items as accordions. The list of courses is `COURSES` in `lab.js`; the first digit of the code is the year, and a slug starting with `aie-` belongs to AI. Another course's menu loads when its accordion opens.
 - **Middle, the page.**
 - **Right, "Bu sayfada":** the sections or question numbers of the open page. Under 1200 px they move into the menu, under the page's own item. Lessons and notes fill it by themselves; another page calls `Lab.here(page, Lab.outline([{ id, title, sub }]))`.
 
 Under 900 px the menu is a bar that opens over the page.
 
-- **Search (⌘K / Ctrl+K):** the page titles of every course, and the full text and questions of the open course when its repo has a `lab/arama.json`. The Lab page searches the text of all those courses.
+- **Search (⌘K / Ctrl+K):** the page titles of every course, and the full text and questions of the open course from its `lab/arama.json`. The Lab page searches the text of every course.
 - **Katkıda bulun:** opens an issue in the course's repo with the page and its source file filled in. A page names what is on screen in `data-about` on `<main>`, as the quiz does with the open question.
 - **Tekrar kuyruğu (review queue):** a wrong answer puts the quiz in `lab:<course>/queue`, due at once. It leaves after two correct answers in separate sittings, the second due 6 hours after the first. Items cannot be removed by hand. `practice.html?mode=queue`.
 - **Karışık test (mixed test):** 10 random quizzes fetched from every open lesson. `practice.html?mode=mixed`. Needs a web server (fetch), not `file://`.
 - **Kendini dene özeti:** a table at the end of the page counts answered and first-try-correct quizzes per section.
 - **Past exam boxes:** `<div class="box box--exam" data-exam="<id>">` marks a past exam question placed in the section that teaches what it needs, with hints and a worked solution.
 
-## Moving a course to its own repo
+## Adding a course
 
-1. Copy `lab/README.md` and `lab/dizin.py` from [CSE-321](https://github.com/AkdenizOS/CSE-321-Statistical-Inference-and-Computation/tree/main/lab) into the course repo's `lab/`.
-2. Move each lesson to `lab/<slug>.html`: its `<style>`, `<header class="lesson-head">`, `<article class="lesson">` and `<script>`, without the page around them, plus its images. Keep the slugs, progress is stored under them. Links between lessons stay `<slug>.html`; the reader rewrites them. A script that needs the quizzes set up listens for `lab:ready` on the article.
-3. Write `lab/menu.json`, one part per unit, and any notes, slides or exams of the repo. Run `python3 lab/dizin.py` and push.
-4. Here: add `inRepo: true` to the course in `lab.js`, replace `index.html` with the reader page of CSE 321, turn the lesson pages into redirects and delete `course.js`.
+1. Copy `lab/README.md` and `lab/dizin.py` from [CSE-321](https://github.com/AkdenizOS/CSE-321-Statistical-Inference-and-Computation/tree/main/lab) into the course repo's `lab/`. Write the lessons as `lab/<slug>.html` and the menu as `lab/menu.json`, run `python3 lab/dizin.py` and push.
+2. Here: add the course to `COURSES` in `lab.js` and copy `index.html` and `practice.html` of CSE 321 into `lab/<course>/`.
+
+A lesson file holds only its `<style>`, `<header class="lesson-head">`, `<article class="lesson">` and `<script>`, plus its images beside it. Its slug never changes, because progress is stored under it. Links between lessons are `<slug>.html`; the reader rewrites them. A script that needs the quizzes set up listens for `lab:ready` on the article.
 
 `Lab.repo("<course>")` reads any file of the repo's `main` branch (`read`, `json`), with jsDelivr as the fallback, so a push there needs no commit here. `Lab.menu()` resolves to the course's menu; call it after `DOMContentLoaded`.
 
@@ -75,7 +75,7 @@ Under 900 px the menu is a bar that opens over the page.
 
 ## Writing a lesson
 
-For a course that keeps its lessons in its own repo, copy a lesson from that repo's `lab/` and add it to `menu.json`. For the others, copy `cse-301/asymptotics.html` and keep its head, navbar, `toc` menu, `progress-top`, `lesson-foot` and the three script tags at the bottom (`course.js`, `../assets/lab.js`, then the lesson's own script). Change the `<title>`, the description, the crumbs, the header and `data-lesson` on the article; `data-lesson` must equal the slug in `course.js`.
+Copy a lesson from a course repo's `lab/` and add it to `menu.json`.
 
 ### Teaching and visual style
 
