@@ -34,9 +34,9 @@ Each course opens on its first core topic. The desktop sidebar and mobile topic 
 
 ## Quiz pool page (CSE 483)
 
-`cse-483/quiz-havuzu.html` looks like a Moodle attempt and uses its own CSS and JS instead of `lab.css` and `lab.js`. It reads its questions at page load from `exams/2026-2027-quiz-havuzu/sorular.json` on the `main` branch of the course repo, with jsDelivr as the fallback. Add or fix questions there; this repo needs no commit.
+`cse-483/quiz-havuzu.html` looks like a Moodle attempt and uses its own CSS and JS instead of `lab.css` and `lab.js`. It reads two files at page load from the `main` branch of the course repo, with jsDelivr as the fallback: `exams/2026-2027-quiz-havuzu/sorular.json` and `exams/2026-2027-ek-sorular/sorular.json`. Add or fix questions there; this repo needs no commit.
 
-The start view has a search box and two groups: questions known to have appeared in a quiz (a `deneme` or `csehavuz` source) and the rest. A question moves to the first group by itself once an attempt lists it.
+The start view has a search box, the quiz pool, and below it one entry per group in the extra questions file. The pool holds only questions known to have appeared in a quiz; progress is stored by question id, so it survives a question moving from an extra group to the pool.
 
 ## Writing a lesson
 

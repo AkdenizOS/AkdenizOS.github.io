@@ -4,24 +4,17 @@
 (() => {
   "use strict";
   const REPO = "AkdenizOS/CSE-483-Entrepreneurship";
-  const FILE = "exams/2026-2027-quiz-havuzu/sorular.json";
-  const URLS = [
-    `https://raw.githubusercontent.com/${REPO}/main/${FILE}`,
-    `https://cdn.jsdelivr.net/gh/${REPO}@main/${FILE}`,
-  ];
-  // Each group has its own links: one for solving, one for the answer list.
-  const GROUPS = [
-    { hash: "#havuz", answersHash: "#cevaplar", title: "Quiz havuzu",
-      note: "Hocanın quizlerinde çıktığı bilinen sorular", has: (q) => inQuiz(q) },
-    { hash: "#kitap", answersHash: "#kitap-cevaplar", title: "Henüz çıkmamış KOSGEB soruları",
-      note: "Çoğu kitabın bölüm sonu testlerinden, quizlerde henüz görülmedi", has: (q) => !inQuiz(q) },
-  ];
+  const POOL = "exams/2026-2027-quiz-havuzu/sorular.json";
+  const EXTRA = "exams/2026-2027-ek-sorular/sorular.json";
+  const HOSTS = [`https://raw.githubusercontent.com/${REPO}/main/`, `https://cdn.jsdelivr.net/gh/${REPO}@main/`];
   const SEARCH_LIMIT = 40;
   const STORE = "lab:cse-483/quiz-havuzu/state";
   const narrow = matchMedia("(max-width: 860px)");
   const el = (id) => document.getElementById(id);
 
-  let group, topics, byId, order, attempts;
+  // The first group is the quiz pool; the rest come from the extra questions file.
+  // Each group has its own links: one for solving, one for the answer list.
+  let groups, group, topics, byId, searchText, order, attempts;
   // answers maps a question id to the chosen option's text, so reordering options in the source keeps it valid.
   let state = { current: null, answers: {}, flags: {} };
 
@@ -44,9 +37,8 @@
   const rightText = (q) => q.options[q.answer];
   const isRight = (id) => state.answers[id] === rightText(byId[id]);
   const asked = (q) => q.sources.filter((s) => attempts.includes(s)).length;
-  const inQuiz = (q) => asked(q) > 0 || q.sources.includes("csehavuz");
   const askedText = (q) => asked(q) ? `${attempts.length} denemede ${asked(q)} kez çıktı`
-    : inQuiz(q) ? "Quizde çıktı, sayısı belli değil" : "Henüz çıkmadı";
+    : q.group ? "Quizlerde görülmedi" : "Quizde çıktı, sayısı belli değil";
   // Search ignores case and accents, so "girisimci" finds "Girişimci".
   const fold = (text) => text.toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
   function counts(ids) {
@@ -54,24 +46,31 @@
     return { done: done.length, right: done.filter(isRight).length };
   }
 
-  async function load() {
-    for (const url of URLS) {
+  async function load(file) {
+    for (const host of HOSTS) {
       try {
         // no-cache revalidates by ETag, so a reload shows new questions without waiting for the browser's copy to expire.
-        const response = await fetch(url, { cache: "no-cache" });
+        const response = await fetch(host + file, { cache: "no-cache" });
         if (response.ok) return await response.json();
       } catch (e) { /* try the next source */ }
     }
     throw new Error("no source answered");
   }
 
-  function setup(pool) {
+  function setup(pool, extra) {
+    const all = [...pool.questions, ...extra.questions];
     attempts = Object.keys(pool.sources).filter((s) => s.startsWith("deneme"));
-    byId = Object.fromEntries(pool.questions.map((q) => [q.id, q]));
-    for (const g of GROUPS) {
+    byId = Object.fromEntries(all.map((q) => [q.id, q]));
+    searchText = Object.fromEntries(all.map((q) => [q.id, fold([q.stem, ...q.options].join("\n"))]));
+    groups = [
+      { hash: "#havuz", answersHash: "#cevaplar", title: "Quiz havuzu", note: "Hocanın quizlerinde çıktığı bilinen sorular", questions: pool.questions },
+      ...extra.groups.map((g) => ({ hash: `#${g.id}`, answersHash: `#${g.id}-cevaplar`, title: g.title, note: g.note,
+        questions: extra.questions.filter((q) => q.group === g.id) })),
+    ];
+    for (const g of groups) {
       g.topics = pool.topics.map((t) => ({
         title: t.title,
-        ids: pool.questions.filter((q) => q.topic === t.id && g.has(q)).sort((a, b) => asked(b) - asked(a)).map((q) => q.id),
+        ids: g.questions.filter((q) => q.topic === t.id).sort((a, b) => asked(b) - asked(a)).map((q) => q.id),
       })).filter((t) => t.ids.length);
       g.order = g.topics.flatMap((t) => t.ids);
     }
@@ -91,21 +90,23 @@
   }
 
   function showHome() {
-    el("groups").replaceChildren(...GROUPS.map((g) => {
+    const rows = groups.map((g) => {
       const row = node("li"), link = node("a", "group"), { done, right } = counts(g.order);
       link.href = g.hash;
       link.append(node("strong", "", g.title), node("span", "", g.note),
         node("span", "", `${g.order.length} soru · ${g.topics.length} konu${done ? ` · ${done} yanıtlandı, ${right} doğru` : ""}`));
       row.append(link);
       return row;
-    }));
+    });
+    el("pool-group").replaceChildren(rows[0]);
+    el("extra-groups").replaceChildren(...rows.slice(1));
     show("home");
     search();
   }
 
   function search() {
     const text = fold(el("search").value.trim()), active = text.length > 1;
-    const found = !active ? [] : GROUPS.flatMap((g) => g.order.filter((id) => fold([byId[id].stem, ...byId[id].options].join("\n")).includes(text)).map((id) => [g, id]));
+    const found = !active ? [] : groups.flatMap((g) => g.order.filter((id) => searchText[id].includes(text)).map((id) => [g, id]));
     el("groups").hidden = active;
     el("search-status").hidden = !active;
     el("search-status").textContent = !found.length ? "Eşleşen soru yok."
@@ -114,7 +115,7 @@
   }
 
   function route() {
-    const next = GROUPS.find((g) => [g.hash, g.answersHash].includes(location.hash));
+    const next = groups.find((g) => [g.hash, g.answersHash].includes(location.hash));
     if (!next) return showHome();
     enter(next);
     if (location.hash === next.answersHash) showAnswers(); else paintQuestion();
@@ -325,14 +326,14 @@
     narrow.addEventListener("change", (event) => { el("sidebar").open = !event.matches; });
   }
 
-  load().then((pool) => {
-    setup(pool);
+  Promise.all([load(POOL), load(EXTRA)]).then(([pool, extra]) => {
+    setup(pool, extra);
     wire();
     el("load-status").hidden = true;
     route();
   }).catch(() => {
     const link = node("a", "", "GitHub'daki sayfadan");
-    link.href = `https://github.com/${REPO}/tree/main/exams/2026-2027-quiz-havuzu`;
+    link.href = `https://github.com/${REPO}/tree/main/exams`;
     el("load-status").replaceChildren("Sorular yüklenemedi. Sayfayı yenile ya da soruları ", link, " oku.");
   });
 })();
