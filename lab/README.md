@@ -28,7 +28,7 @@ Progress is kept in `localStorage` under `lab:<course>/<slug>/…`. No accounts,
 
 ## Colours, type and dark mode
 
-The lab looks like the home page: warm paper, deep sea ink, one teal for links, Lora headings and Manrope text. The source of those values is `design-system/tokens.css`; the top of `lab.css` gives them the token names the lessons use (`--bg`, `--fg`, `--accent`, and the raw ramps `--stone-*`, `--blue-*`, `--ink-*`). `--blue-*` is the teal ramp. Orange marks past exam questions and pointers only.
+The lab looks like the home page: warm paper, deep sea ink, one teal for links, Lora headings and Manrope text. The source of those values is `design-system/tokens.css`; the top of `lab.css` gives them the token names the lessons use (`--bg`, `--fg`, `--accent`, and the raw ramps `--stone-*`, `--blue-*`, `--ink-*`). `--blue-*` is the teal ramp. Orange marks past exam questions, pointers and final topics; violet marks midterm topics.
 
 Every page carries a one-line script in `<head>`, right after the `lab.css` link, that sets `data-theme` on `<html>` before paint: the saved choice in `localStorage` `lab:theme` (`"dark"` / `"light"`), otherwise the system setting. `lab.js` adds the toggle to the navbar. `lab.css` redefines the tokens under `:root[data-theme="dark"]` with the home page's night colours (screen only, prints stay light), so widgets follow the theme as long as they use tokens.
 
@@ -58,6 +58,8 @@ Under 900 px the menu is a bar that opens over the page.
 
 1. Copy `lab/README.md` and `lab/dizin.py` from [CSE-321](https://github.com/AkdenizOS/CSE-321-Statistical-Inference-and-Computation/tree/main/lab) into the course repo's `lab/`. Write the lessons as `lab/<slug>.html` and the menu as `lab/menu.json`, run `python3 lab/dizin.py` and push.
 2. Here: add the course to `COURSES` (its repo link gives way to it) in `lab.js` and copy `index.html` and `practice.html` of CSE 321 into `lab/<course>/`.
+
+Order the parts as the term ran: midterm topics, the midterm, final topics, the final. Link the instructor's slides in the header of the lesson they belong to. A part with `"exam": "vize"` or `"exam": "final"` carries that exam's colour and label in the menu and on the course home; its lessons use `chip--vize` or `chip--final` in their header.
 
 A lesson file holds only its `<style>`, `<header class="lesson-head">`, `<article class="lesson">` and `<script>`, plus its images beside it. Its slug never changes, because progress is stored under it. Links between lessons are `<slug>.html`; the reader rewrites them. A script that needs the quizzes set up listens for `lab:ready` on the article.
 

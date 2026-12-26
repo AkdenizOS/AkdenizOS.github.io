@@ -305,8 +305,10 @@
   // Where a year has lessons, the courses that only have a repo fold into one line below them.
   const onGitHub = (repos, fold) => fold && repos.length
     ? `<details class="toc__part"><summary>Yalnız GitHub'da (${repos.length})</summary><div>${repos.map(repoLink).join("")}</div></details>` : repos.map(repoLink).join("");
+  // A part with "exam": "vize" or "final" in menu.json carries that exam's colour in the menu and on the course home.
+  const examChip = (part) => part.exam ? `<span class="chip chip--${part.exam}">${part.exam === "vize" ? "Vize" : "Final"}</span>` : "";
   const partsHtml = (course) => menu.data.get(course).parts.map((part) =>
-    `<details class="toc__part" name="toc-part-${course}"><summary>${esc(part.title)}</summary><ul>${part.items.map((it) => {
+    `<details class="toc__part" name="toc-part-${course}"><summary><span>${esc(part.title)}</span>${examChip(part)}</summary><ul>${part.items.map((it) => {
       const href = pageOf(course, it), outside = !href.startsWith(LAB);
       return `<li><a href="${esc(href)}"${outside ? ' target="_blank" rel="noopener noreferrer"' : ""}><span>${esc(it.title)}</span>${it.count || outside ? `<small>${it.count || "↗"}</small>` : ""}</a></li>`;
     }).join("")}</ul></details>`).join("");
@@ -591,9 +593,9 @@
   function initHome(root) {
     const course = menu.course, { lead, start, parts } = menu.data.get(course);
     const cards = parts.map((p, k) => {
-      const href = pageOf(course, p.items[0]), body = `<h2>${esc(p.title)}</h2><p>${esc(p.note || "")}</p>`;
+      const href = pageOf(course, p.items[0]), body = `${examChip(p)}<h2>${esc(p.title)}</h2><p>${esc(p.note || "")}</p>`, tone = p.exam ? ` home-card--${p.exam}` : "";
       // A part whose files are on GitHub opens in the menu instead.
-      return href.startsWith(LAB) ? `<a class="home-card" href="${esc(href)}">${body}</a>` : `<button type="button" class="home-card" data-part="${k}">${body}</button>`;
+      return href.startsWith(LAB) ? `<a class="home-card${tone}" href="${esc(href)}">${body}</a>` : `<button type="button" class="home-card${tone}" data-part="${k}">${body}</button>`;
     }).join("");
     root.innerHTML = `<header class="home-head"><h1>${esc(courseOf(course).title)}</h1>${lead ? `<p>${esc(lead)}</p>` : ""}
       <div class="course-actions">${start ? `<a class="btn btn--accent" href="${esc(pageOf(course, start))}">${esc(start.title)}</a>` : ""}
