@@ -71,6 +71,66 @@ window.AKDENIZ_COURSES = [
     "hasQuestions": true
   },
   {
+    "slug": "cse-335",
+    "repo": "CSE-335-Web-Programming",
+    "code": "CSE 335",
+    "title": "Web Programming",
+    "program": "cse",
+    "year": 3,
+    "desc": "Client-Server mimarisi, XAMPP/Apache, HTML5, CSS cascading, JavaScript DOM, PHP, veritabanı kimlik doğrulama (PDO/JDBC) ve CodeIgniter MVC.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-336",
+    "repo": "CSE-336-Advanced-Web-Programming",
+    "code": "CSE 336",
+    "title": "Advanced Web Programming",
+    "program": "cse",
+    "year": 3,
+    "desc": "Agentic AI ile modern web uygulamaları: tool calling, OpenAI Agents SDK, CrewAI, LangGraph, AutoGen ve MCP — etkileşimli dersler, haftalık notlar ve proje ödevleri.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-341",
+    "repo": "CSE-341-Fundamentals-of-System-Administration",
+    "code": "CSE 341",
+    "title": "Fundamentals of System Administration",
+    "program": "cse",
+    "year": 3,
+    "desc": "Linux komut satırı, dosya ve link yönetimi, I/O yönlendirme, kullanıcı/grup izinleri, umask, süreçler, systemd, SSH ve nmcli ağ yapılandırması; 2019–2021 çıkmış sınavlarıyla.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-348",
+    "repo": "CSE-348-Introduction-to-Image-Processing",
+    "code": "CSE 348",
+    "title": "Introduction to Image Processing",
+    "program": "cse",
+    "year": 3,
+    "desc": "Kameradan gelen ışığın piksele dönüşümünü izle. Tonları düzenle, filtreleri hesapla ve OpenCV ile para sayımını incele.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-358",
+    "repo": "CSE-358-Introduction-to-Artificial-Intelligence",
+    "code": "CSE 358",
+    "title": "Introduction to Artificial Intelligence",
+    "program": "cse",
+    "year": 3,
+    "desc": "Arama ağacını genişlet, alpha-beta ile dal kes, perceptron’u eğit. Her adımı kendi tahmininle karşılaştır.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-381",
+    "repo": "CSE-381-Principles-of-User-Interface-Design",
+    "code": "CSE 381",
+    "title": "Principles of User Interface Design",
+    "program": "cse",
+    "year": 3,
+    "desc": "Bir arayüzü görev analizinden kullanıcı testine kadar tasarla. Hedef seçme süresini hesapla, menü deneylerini karşılaştır ve erişilebilirliği denetle.",
+    "hasQuestions": true
+  },
+  {
     "slug": "cse-413",
     "repo": "CSE-413-Optimization-Theory-and-Applications",
     "code": "CSE 413",
