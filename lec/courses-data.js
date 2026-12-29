@@ -201,6 +201,16 @@ window.AKDENIZ_COURSES = [
     "hasQuestions": true
   },
   {
+    "slug": "cse-433",
+    "repo": "CSE-433-Advanced-Mobile-Programming",
+    "code": "CSE 433",
+    "title": "Advanced Mobile Programming",
+    "program": "cse",
+    "year": 4,
+    "desc": "Android ve Kotlin ile mobil uygulama geliştirme: yaşam döngüsü, intent, arka plan işleri, Kotlin ve modern uygulama mimarisi. Depodaki slayt ve sınavlar CSE 234 Mobile Programming dersine aittir.",
+    "hasQuestions": true
+  },
+  {
     "slug": "cse-434",
     "repo": "CSE-434-Programming-Languages",
     "code": "CSE 434",
@@ -218,6 +228,56 @@ window.AKDENIZ_COURSES = [
     "program": "cse",
     "year": 4,
     "desc": "Otomatlar ve diller: etkileşimli dersler ve 2018'den beri çıkmış sınavlar.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-438",
+    "repo": "CSE-438-Advanced-Web-Programming",
+    "code": "CSE 438",
+    "title": "Advanced Web Programming",
+    "program": "cse",
+    "year": 4,
+    "desc": "Rezervasyon ve müşteri kaydı örnekleriyle Angular, katmanlı mimari ve asenkron işlemleri çalış.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-439",
+    "repo": "CSE-439-Distributed-and-Parallel-Computing",
+    "code": "CSE 439",
+    "title": "Distributed and Parallel Computing",
+    "program": "cse",
+    "year": 4,
+    "desc": "Paralel platformlar, iletişim maliyeti, isoefficiency, MPI ve Pthreads; ardından paralel matris, sıralama ve çizge algoritmaları.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-445",
+    "repo": "CSE-445-Introduction-to-Machine-Learning",
+    "code": "CSE 445",
+    "title": "Introduction to Machine Learning",
+    "program": "cse",
+    "year": 4,
+    "desc": "Ampirik CDF ve Merkezî Limit Teoremi'nden Ridge/Lasso geometrisine, lojistik regresyon karar sınırlarından gradyan inişi ve backpropagation'a kadar adım adım makine öğrenmesi.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-445-dl",
+    "repo": "CSE-445-Deep-Learning",
+    "code": "CSE 445",
+    "title": "Deep Learning",
+    "program": "cse",
+    "year": 4,
+    "desc": "MLP ileri yayılımı, hesaplama grafiğiyle geri yayılım, SGD/Momentum/Adam, BatchNorm, CNN evrişimi, LSTM kapıları, Self-Attention/Transformer ve üretici modeller.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-472",
+    "repo": "CSE-472-Information-Systems-Security",
+    "code": "CSE 472",
+    "title": "Information Systems Security",
+    "program": "cse",
+    "year": 4,
+    "desc": "Reddit ödevi üzerinden erişim yetkilerini, veri bütünlüğünü ve raporların güvenilirliğini inceleyin.",
     "hasQuestions": true
   },
   {
