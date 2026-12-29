@@ -95,7 +95,7 @@
     const groups = rawGroups.map((g) => {
       const qs = g.id === "tumu" && !qdata.groups?.length ? questions : questions.filter((q) => q.group === g.id);
       const tparts = topicDefs
-        .map((t) => ({ id: t.id, title: t.title, ids: sortByAsked(qs.filter((q) => (q.topics || []).includes(t.id))).map((q) => q.id) }))
+        .map((t) => ({ id: t.id, title: t.title, ids: sortByAsked(qs.filter((q) => (q.topics?.[0]) === t.id)).map((q) => q.id) }))
         .filter((t) => t.ids.length);
       const covered = new Set(tparts.flatMap((t) => t.ids));
       const rest = qs.filter((q) => !covered.has(q.id)).map((q) => q.id);
