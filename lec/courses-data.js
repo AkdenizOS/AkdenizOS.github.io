@@ -111,6 +111,16 @@ window.AKDENIZ_COURSES = [
     "hasQuestions": true
   },
   {
+    "slug": "cse-351",
+    "repo": "CSE-351-Design-Patterns",
+    "code": "CSE 351",
+    "title": "Design Patterns",
+    "program": "cse",
+    "year": 3,
+    "desc": "Head First yaklaşımıyla 13 temel tasarım deseni ve arkalarındaki OO ilkeleri: çalışan simülatörlü dersler, çözümlü çıkmış sınavlar ve Java kodları.",
+    "hasQuestions": true
+  },
+  {
     "slug": "cse-358",
     "repo": "CSE-358-Introduction-to-Artificial-Intelligence",
     "code": "CSE 358",
@@ -131,6 +141,36 @@ window.AKDENIZ_COURSES = [
     "hasQuestions": true
   },
   {
+    "slug": "cse-382",
+    "repo": "CSE-382-IT-Law",
+    "code": "CSE 382",
+    "title": "IT Law",
+    "program": "cse",
+    "year": 3,
+    "desc": "Forum gönderisinden otomatik karara kadar altı vakada aktörleri, hakları ve sorumlulukları incele.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-392",
+    "repo": "CSE-392-Seminar",
+    "code": "CSE 392",
+    "title": "Seminar",
+    "program": "cse",
+    "year": 3,
+    "desc": "Proje, risk ve değişim yönetimi, girişimcilik, sürdürülebilir kalkınma, mühendisliğin sağlık/çevre/güvenlik etkileri, çağdaş sorunlar, bilişim hukuku, BT etiği ve gRPC teknik semineri.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "tdp-304",
+    "repo": "TDP-304-Toplumsal-Duyarlilik-ve-Katki",
+    "code": "TDP 304",
+    "title": "Toplumsal Duyarlılık ve Katkı",
+    "program": "cse",
+    "year": 3,
+    "desc": "Akdeniz Üniversitesi Bilgisayar Mühendisliği TDP 304 sürecini baştan sona planla: kurum seçimi ve 91 kişilik kontenjan kuralları, 13 maddelik proje formu, mobil/IoT ve fine-tune LLM yazılım projeleri, saha atölyeleri ve 90+ puanlık sonuç raporu.",
+    "hasQuestions": true
+  },
+  {
     "slug": "cse-413",
     "repo": "CSE-413-Optimization-Theory-and-Applications",
     "code": "CSE 413",
@@ -141,6 +181,16 @@ window.AKDENIZ_COURSES = [
     "hasQuestions": true
   },
   {
+    "slug": "cse-415",
+    "repo": "CSE-415-Fundamentals-of-Cloud-Computing",
+    "code": "CSE 415",
+    "title": "Fundamentals of Cloud Computing",
+    "program": "cse",
+    "year": 4,
+    "desc": "Bulut modelleri, Azure servisleri, kimlik ve yönetişim, izleme ve maliyet, Azure DevOps, Bicep/Terraform ve bulutta yapay zekâ; 2024 ve 2025 çıkmış sınavlarıyla.",
+    "hasQuestions": true
+  },
+  {
     "slug": "cse-427",
     "repo": "CSE-427-Wireless-Sensor-Networks",
     "code": "CSE 427",
@@ -148,6 +198,16 @@ window.AKDENIZ_COURSES = [
     "program": "cse",
     "year": 4,
     "desc": "Radio'dan in-network processing'e kablosuz sensör ağları: etkileşimli dersler, hocanın slaytları ve sınav hazırlığı.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-434",
+    "repo": "CSE-434-Programming-Languages",
+    "code": "CSE 434",
+    "title": "Programming Languages",
+    "program": "cse",
+    "year": 4,
+    "desc": "Lex ve Yacc ile kaynak kodu çözümle. Kapsam kurallarını karşılaştır, Scheme listelerini ve lambda ifadelerini adım adım izle.",
     "hasQuestions": true
   },
   {
