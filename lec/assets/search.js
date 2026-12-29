@@ -1,21 +1,19 @@
-/* The search dialog (⌘K). It looks in the titles of every course's pages, in the repo names, and in the full text and questions of the
-   open course, from the lab/arama.json of its repo; the Lab page searches the text of every such course. */
+/* The search dialog (⌘K / Ctrl+K). Searches course page titles, repo names, student projects,
+   and full text/questions from each course repo's search.json (with legacy lab/arama.json fallback). */
 (() => {
   "use strict";
+  const api = window.Lec || window.Lab;
   const LIMIT = 30;
-  // Ignores case and accents, so "girisimci" finds "Girişimci". Keeps the length, so a match can be marked in the original.
   const fold = (text) => text.normalize("NFC").replace(/[^]/gu, (c) => {
     const plain = c.toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu, "").replace("ı", "i");
     return plain.length === c.length ? plain : c;
   });
-  // Formulas are TeX in the index: common symbols are kept, other commands dropped.
   const SYMBOLS = { alpha: "α", beta: "β", mu: "μ", sigma: "σ", chi: "χ", rho: "ρ", lambda: "λ", theta: "θ", Theta: "Θ", Omega: "Ω", pi: "π", epsilon: "ε", delta: "δ", Delta: "Δ", eta: "η",
     le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", pm: "±", times: "×", cdot: "·", sqrt: "√", sum: "Σ" };
   const clean = (text) => text.normalize("NFC").replace(/\\([a-zA-Z]+)|[$\\{}]/g, (m, name) => SYMBOLS[name] || "");
   const entries = [];
   let pending = 0, failed = false;
 
-  // code: for a course itself, so that "cse 201", "cse-201" and "cse201" find it.
   const add = (course, kind, title, where, href, text, code = "") => {
     const body = clean(text), name = `${clean(title)} ${code} ${code.replace("-", "")}`;
     entries.push({ course, kind, title: clean(title), where, href, body, foldedTitle: fold(name), folded: fold(`${name} ${where} ${body}`) });
@@ -48,7 +46,7 @@
 
   const input = node("input", "search__input");
   Object.assign(input, { type: "text", name: "ara", autocomplete: "off", spellcheck: false });
-  input.placeholder = Lab.course() ? `${Lab.codeOf(Lab.course())} içinde ve tüm derslerin konularında ara` : "Tüm derslerde ara";
+  input.placeholder = api.course() ? `${api.codeOf(api.course())} içinde ve tüm derslerin konularında ara` : "Tüm derslerde ara";
   for (const [name, value] of Object.entries({ role: "combobox", "aria-expanded": "true", "aria-controls": "search-list", "aria-label": "Ara" })) input.setAttribute(name, value);
   const list = node("div", "search__list");
   list.id = "search-list";
@@ -79,12 +77,12 @@
       for (const e of entries) {
         if (!terms.every((t) => e.folded.includes(t))) continue;
         const inTitle = terms.every((t) => e.foldedTitle.includes(t));
-        found.push([(inTitle ? 0 : 4) + (e.course === Lab.course() ? 0 : 1) + e.kind * 2, e]);
+        found.push([(inTitle ? 0 : 4) + (e.course === api.course() ? 0 : 1) + e.kind * 2, e]);
       }
       found.sort((a, b) => a[0] - b[0]);
     }
     list.replaceChildren(...found.slice(0, LIMIT).map(([, e], k) => {
-      const a = node("a", "search__item", node("strong", "", marked(e.title, terms)), node("small", "", `${Lab.codeOf(e.course)} · ${e.where}`));
+      const a = node("a", "search__item", node("strong", "", marked(e.title, terms)), node("small", "", `${api.codeOf(e.course)} · ${e.where}`));
       if (e.body) a.append(node("span", "", marked(snippet(e.body, terms), terms)));
       a.href = e.href;
       if (!e.href.startsWith(location.origin)) Object.assign(a, { target: "_blank", rel: "noopener noreferrer" });
@@ -116,21 +114,21 @@
     pending++;
     task.catch(() => { failed = true; }).finally(() => { pending--; search(); });
   };
-  for (const c of Lab.COURSES) {
+  for (const c of api.COURSES) {
     add(c.slug, 0, c.title, "Ders", new URL(`../${c.slug}/`, document.currentScript.src).href, c.desc, c.slug);
-    track(Lab.loadCourse(c.slug).then(({ parts }) => parts.forEach((p) => p.items.forEach((it) =>
-      add(c.slug, 0, it.title, p.title, Lab.pageOf(c.slug, it), it.desc || "")))));
-    if (!Lab.course() || Lab.course() === c.slug) {
-      track(Lab.repo(c.slug).json("lab/arama.json").then((rows) => rows.forEach(([page, title, address, text]) =>
-        add(c.slug, page === "Soru" ? 2 : 1, title, page, Lab.pageOf(c.slug, { page: address }), text))));
+    track(api.loadCourse(c.slug).then(({ parts }) => parts.forEach((p) => p.items.forEach((it) =>
+      add(c.slug, 0, it.title, p.title, api.pageOf(c.slug, it), it.desc || "")))));
+    if (!api.course() || api.course() === c.slug) {
+      track(api.repo(c.slug).json("search.json").catch(() => api.repo(c.slug).json("lab/arama.json")).then((rows) => rows.forEach(([page, title, address, text]) =>
+        add(c.slug, (page === "Soru" || page === "Çıkmış Soru") ? 2 : 1, title, page, api.pageOf(c.slug, { page: address }), text))));
     }
   }
 
-  for (const r of Lab.REPOS) add(r.code.toLowerCase(), 0, r.name, r.year ? `Ders reposu${r.empty ? ", henüz boş" : ""}` : "GitHub", r.url, r.alias, r.year ? r.code : "");
-  track(Lab.loadProjects().then((all) => all.forEach((p) =>
+  for (const r of api.REPOS) add(r.code.toLowerCase(), 0, r.name, r.year ? `Ders reposu${r.empty ? ", henüz boş" : ""}` : "GitHub", r.url, r.alias, r.year ? r.code : "");
+  track(api.loadProjects().then((all) => all.forEach((p) =>
     add("proje", 0, p.title, "Öğrenci projesi", p.url || `https://github.com/${p.repo}`, `${p.blurb} ${(p.tags || []).join(" ")}`))));
 
-  Lab.openSearch = () => {
+  api.openSearch = () => {
     if (dialog.open) return dialog.close();
     dialog.showModal();
     input.select();

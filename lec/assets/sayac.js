@@ -1,10 +1,10 @@
-/* The focus timer in the bar. It is the timer of the campus (/campus/#sayac): the same rules from campus/timer.js and
-   the same record in localStorage, so a round started here goes on there, and on every page of the lab. */
+/* The focus timer in the bar. Shares rules (campus/timer.js) and localStorage record with /campus/#sayac. */
 import { defaults, modes, newRound, remaining, toggle, finish, nextMode, summary, addCourse, clockText, coursesOf } from "../../campus/timer.js";
 
 const key = "akdenizos-odak";
-const course = window.Lab.COURSES.find((c) => c.slug === document.querySelector("[data-course]")?.dataset.course);
-const task = course && `${window.Lab.codeOf(course.slug)} ${course.title}`;
+const api = window.Lec || window.Lab;
+const course = api.COURSES.find((c) => c.slug === document.querySelector("[data-course]")?.dataset.course);
+const task = course && `${api.codeOf(course.slug)} ${course.title}`;
 const campus = new URL("../../campus/#sayac", import.meta.url).href;
 
 const button = document.createElement("button");
@@ -35,7 +35,7 @@ function read() {
   try {
     const stored = JSON.parse(localStorage.getItem(key));
     if (stored) return { ...stored, courses: coursesOf(stored) };
-  } catch (e) { /* private mode: the timer lives as long as the page */ }
+  } catch (e) { /* private mode */ }
   return state || { round: newRound("focus", defaults), durations: defaults, task: "", log: [], courses: [], bell: true, volume: 35, dark: false };
 }
 
@@ -45,11 +45,8 @@ function save(next) {
   render();
 }
 
-// The campus sounds load with the first round, not with every page.
 const sound = () => import("../../campus/audio.js").then((audio) => { audio.unlock(); return audio; });
-
 const begun = ({ until, left, span }) => !!until || (left > 0 && left < span);
-// A new focus round counts for the course whose page is open.
 const about = () => state.round.mode === "focus" && !begun(state.round) && task || state.task;
 
 function render() {
@@ -57,7 +54,6 @@ function render() {
   const done = round.left === 0;
   for (const b of panel.querySelectorAll("[data-mode]")) {
     b.setAttribute("aria-pressed", b.dataset.mode === round.mode);
-    // Leaving a round that has begun would lose it: "Sıfırla" comes first.
     b.disabled = begun(round) && b.dataset.mode !== round.mode;
   }
   $(".timer__task").textContent = done ? (round.mode === "focus" ? "Tur bitti." : "Mola bitti.") : round.mode === "focus" ? about() || "Serbest çalışma" : "Mola";
@@ -66,7 +62,6 @@ function render() {
   $("[data-reset]").hidden = !begun(round);
   const { entries, minutes } = summary(state.log, new Date());
   $(".timer__foot span").textContent = `Bugün ${minutes} dk · ${entries.length} tur`;
-  // The length can be typed over until the round begins.
   clock.readOnly = begun(round) || done;
   clock.setAttribute("aria-label", clock.readOnly ? "Kalan süre" : `${modes[round.mode]} süresi, dakika`);
   clock.title = clock.readOnly ? "" : "Dakikayı değiştir";
@@ -78,7 +73,6 @@ function tick() {
   clearTimeout(ticker);
   const now = Date.now(), { round } = state, left = remaining(round, now);
   if (round.until && !left) {
-    // Another tab may have closed this round already.
     const stored = read();
     if (stored.round.until !== round.until) { state = stored; return render(); }
     if (state.bell && now - round.until < 60_000) sound().then((audio) => audio.chime());
@@ -120,7 +114,6 @@ $("[data-reset]").addEventListener("click", () => {
   save({ ...state, round: newRound(state.round.mode, state.durations) });
   $("[data-start]").focus();
 });
-// Opens under its button, as far as the window allows.
 panel.addEventListener("beforetoggle", (e) => {
   if (e.newState !== "open") return;
   const page = document.documentElement.clientWidth, width = Math.min(320, page - 24);
