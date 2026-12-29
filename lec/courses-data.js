@@ -11,6 +11,176 @@ window.AKDENIZ_COURSES = [
     "hasQuestions": true
   },
   {
+    "slug": "ata-101",
+    "repo": "ATA-101-Ataturk-Ilkeleri-ve-Inkilap-Tarihi-I",
+    "code": "ATA 101",
+    "title": "Atatürk İlkeleri ve İnkılap Tarihi I",
+    "program": "cse",
+    "year": 1,
+    "desc": "Osmanlı yenileşmesinden Lozan’a uzanan süreci kurumlar, cepheler ve kararlar üzerinden incele.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "ata-102",
+    "repo": "ATA-102-Ataturk-Ilkeleri-ve-Inkilap-Tarihi-II",
+    "code": "ATA 102",
+    "title": "Atatürk İlkeleri ve İnkılap Tarihi II",
+    "program": "cse",
+    "year": 1,
+    "desc": "Millî Mücadele cephelerinden 1960’a uzanan süreçte askerî kararların, inkılapların ve seçimlerin sonuçlarını karşılaştır.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-101l",
+    "repo": "CSE-101L-Computer-Programming-I-Laboratory",
+    "code": "CSE 101L",
+    "title": "Computer Programming I Laboratory",
+    "program": "cse",
+    "year": 1,
+    "desc": "Java laboratuvarında ölçüm hesaplarından matris dönüşlerine ilerle. Kodun ara değerlerini izle ve arşivdeki sınav sorularıyla kendini dene.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-101t",
+    "repo": "CSE-101T-Computer-Programming-I",
+    "code": "CSE 101T",
+    "title": "Computer Programming I",
+    "program": "cse",
+    "year": 1,
+    "desc": "Java ile temel programlama: değişkenler, seçimler, String, döngüler, metotlar, tek/çok boyutlu diziler, dosya G/Ç, özyineleme ve 2019–2024 çıkmış sınav soruları.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-102l",
+    "repo": "CSE-102L-Computer-Programming-II-Laboratory",
+    "code": "CSE 102L",
+    "title": "Computer Programming II Laboratory",
+    "program": "cse",
+    "year": 1,
+    "desc": "Java laboratuvarında UML’den sınıf tasarımına, özyinelemeden koleksiyonlara ilerle. Çalışan örneklerle tahminlerini sına.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-102t",
+    "repo": "CSE-102T-Computer-Programming-II",
+    "code": "CSE 102T",
+    "title": "Computer Programming II",
+    "program": "cse",
+    "year": 1,
+    "desc": "Java ile bir üniversite kayıt sistemi tasarla, hataları test et ve veri yapılarını çalışma maliyetleriyle karşılaştır.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-105",
+    "repo": "CSE-105-Introduction-to-Computer-Science",
+    "code": "CSE 105",
+    "title": "Introduction to Computer Science",
+    "program": "cse",
+    "year": 1,
+    "desc": "Bitlerden işlemciye, ağlardan algoritmalara bilgisayar biliminin temel kavramlarını örneklerle keşfet.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-111",
+    "repo": "CSE-111-Physics-for-Computer-Science-I",
+    "code": "CSE 111",
+    "title": "Physics for Computer Science I",
+    "program": "cse",
+    "year": 1,
+    "desc": "Vektörlerle hareketi tarif et, Newton yasalarıyla kuvvetleri çöz. Enerji ve momentumdan yararlanarak çarpışmaları ve dönmeyi incele.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-112",
+    "repo": "CSE-112-Physics-for-Computer-Science-II",
+    "code": "CSE 112",
+    "title": "Physics for Computer Science II",
+    "program": "cse",
+    "year": 1,
+    "desc": "Bir yükün potansiyel haritasını çıkar, devrelerde akımı izle ve değişen manyetik akıdan indüklenen gerilimi hesapla. Son bölümde dalgaları ve optiği incele.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-122",
+    "repo": "CSE-122-Statistics-for-Engineering",
+    "code": "CSE 122",
+    "title": "Statistics for Engineering",
+    "program": "cse",
+    "year": 1,
+    "desc": "Ölçümleri özetle, olasılık modeli kur ve örneklemden hareketle mühendislik kararlarını sınamayı öğren.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-122-prob",
+    "repo": "CSE-122-Descriptive-Statistics-and-Probability",
+    "code": "CSE 122",
+    "title": "Descriptive Statistics and Probability",
+    "program": "cse",
+    "year": 1,
+    "desc": "Veriyi özetle, koşullu olasılıkları hesapla ve örneklemden elde edilen tahminleri yorumla.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-181",
+    "repo": "CSE-181-Natural-Sciences",
+    "code": "CSE 181",
+    "title": "Natural Sciences",
+    "program": "cse",
+    "year": 1,
+    "desc": "Bir gölgeyle Dünya’yı ölç, bir prizmayla ışığı çözümle ve bir makinenin sembolleri nasıl işlediğini izle.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "kpd-102",
+    "repo": "KPD-102-Kariyer-Planlama",
+    "code": "KPD 102",
+    "title": "Kariyer Planlama",
+    "program": "cse",
+    "year": 1,
+    "desc": "Becerilerini örneklerle tanımla, kariyer hedeflerini sınayacak adımlar seç ve ilk özgeçmişini hazırla.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "mat-163",
+    "repo": "MAT-163-Mathematics-for-Engineering-I",
+    "code": "MAT 163",
+    "title": "Mathematics for Engineering I",
+    "program": "cse",
+    "year": 1,
+    "desc": "Grafik ve limitten başlayıp türevle eniyileme, kök bulma ve integral hesabına ilerle.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "mat-164",
+    "repo": "MAT-164-Mathematics-for-Engineering-II",
+    "code": "MAT 164",
+    "title": "Mathematics for Engineering II",
+    "program": "cse",
+    "year": 1,
+    "desc": "Dikdörtgenlerle alanı, halkalarla hacmi hesapla. Vektörlerden yönlü türeve geçerek en hızlı artış yönünü bul.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "tdb-101",
+    "repo": "TDB-101-Turk-Dili-I",
+    "code": "TDB 101",
+    "title": "Türk Dili I",
+    "program": "cse",
+    "year": 1,
+    "desc": "Türkçenin tarihini, ses ve yapı özelliklerini incele. Yazım ve noktalama kurallarını uygulayıp bir metin planla.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "tdb-102",
+    "repo": "TDB-102-Turk-Dili-II",
+    "code": "TDB 102",
+    "title": "Türk Dili II",
+    "program": "cse",
+    "year": 1,
+    "desc": "Cümleyi ögelerine ayır, anlatım bozukluklarını düzelt ve okuduğun bir metni gerekçeleriyle değerlendir.",
+    "hasQuestions": true
+  },
+  {
     "slug": "cse-201",
     "repo": "CSE-201-Data-Structures",
     "code": "CSE 201",
@@ -58,6 +228,46 @@ window.AKDENIZ_COURSES = [
     "program": "cse",
     "year": 2,
     "desc": "Sayı sistemleri, tümleyen aritmetiği, Boole cebri, Karnaugh haritaları, Verilog HDL, kombinasyonel devreler, zamanlama tehlikeleri ve flip-flop / sayaç tasarımı.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-213",
+    "repo": "CSE-213-Microcontroller-Programming",
+    "code": "CSE 213",
+    "title": "Microcontroller Programming",
+    "program": "cse",
+    "year": 2,
+    "desc": "8086 komutlarını yazmaç ve bellek üzerinde izle. Diziler, portlar ve kesmelerle laboratuvar örneklerini çöz, işlemci süresini hesapla.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-214",
+    "repo": "CSE-214-Advanced-Application-Development",
+    "code": "CSE 214",
+    "title": "Advanced Application Development",
+    "program": "cse",
+    "year": 2,
+    "desc": "Angular ile ürün listesini oluştur, RxJS ile veriyi taşı ve Spring Boot ile siparişi tek işlemde kaydet.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-221",
+    "repo": "CSE-221-Discrete-Mathematics-I",
+    "code": "CSE 221",
+    "title": "Discrete Mathematics I",
+    "program": "cse",
+    "year": 2,
+    "desc": "Sayma temelleri, mantık ve niceleyiciler, tümevarım, Öklid algoritması, bağıntı-fonksiyonlar, güvercin yuvası, kapsama-dışlama, kale polinomları, üreten fonksiyonlar ve çizge kuramı.",
+    "hasQuestions": true
+  },
+  {
+    "slug": "cse-222",
+    "repo": "CSE-222-Discrete-Mathematics-II",
+    "code": "CSE 222",
+    "title": "Discrete Mathematics II",
+    "program": "cse",
+    "year": 2,
+    "desc": "Çizge kuramı ve graf algoritmaları: dereceler, topolojik sıralama, BFS/DFS, Dijkstra, ağaçlar & MST, düzlemsel graflar, akış ağları, Euler/Hamilton, graf renklendirme, NP-tamlık ve 2024–2025 çıkmış sınav çözümleri.",
     "hasQuestions": true
   },
   {
