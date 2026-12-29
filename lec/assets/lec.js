@@ -424,7 +424,7 @@
     menu.year = year;
     const nav = document.getElementById("toc-list");
     nav.innerHTML = inYear(year).map(({ slug, title }) =>
-      `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span><small>${codeOf(slug)}</small>${esc(title)}</span></summary><div>${menu.data.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
+      `<details class="toc__course" name="toc-course" data-slug="${slug}"${slug === menu.course ? " open" : ""}><summary><span>${esc(title)} <small>${codeOf(slug)}</small></span></summary><div>${menu.data.has(slug) ? partsHtml(slug) : '<p class="toc__note">Yükleniyor…</p>'}</div></details>`).join("")
       + onGitHub(reposIn(year).filter((r) => !r.empty), inYear(year).length) + waiting(reposIn(year).filter((r) => r.empty))
       || `<p class="toc__note">${year}. sınıf ${PROGRAMS.find((p) => p.id === menu.program).name} dersleri henüz yok.</p>`;
     nav.querySelectorAll(".toc__course").forEach((box) => box.addEventListener("toggle", () => {
