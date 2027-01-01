@@ -21,7 +21,7 @@ Mevcut yönün dayanakları:
 | Referans                                 | Alınan ilke                                                             | AkdenizOS karşılığı                                    |
 | ---------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------ |
 | [Poke](https://poke.com/)                | Sakin merkez kompozisyonu, doğal manzara, serif başlık, ölçülü derinlik | Antalya fotoğrafı, Lora başlık, açık eylem hiyerarşisi |
-| [Fitbrand](https://fitbrand.app/)        | Somut değer önerisi ve gerçek ürün gösterimi                            | İş odaklı metin, gerçek Lab ekran görüntüsü            |
+| [Fitbrand](https://fitbrand.app/)        | Somut değer önerisi ve gerçek ürün gösterimi                            | İş odaklı metin, gerçek proje ekran görüntüleri          |
 | [Launchspace](https://launchspace.club/) | Katılım nedenini açık anlatma, farklı iş türlerine açıklık              | Ortaklık, uzmanlık ve pazara çıkma konuları            |
 
 Referans bir şablon değildir. Telefon maketi, kohort programı, konuşmacı veya üyelik faaliyeti ihtiyaç yokken eklenmez.
